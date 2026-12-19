@@ -367,8 +367,6 @@ class SimilarityDeviceTest {
         assertTrue("Owned URI notification must publish a new authoritative revision", refreshed)
     }
 
-    /** Exercise the real Sort and Similarity controls and their actual durable
-     * Room results with the same five provider originals. No system deletion. */
     /** Keep this suspend flow out of the already large grouped provider test.
      * Same actual native input, captured fixture and assertions; no new JUnit identity. */
     private suspend fun verifyIndependentCompareTools(
@@ -477,6 +475,16 @@ class SimilarityDeviceTest {
                 cancelGeneration = session.combined.attemptGeneration
             }
             withTimeout(10_000L) { heldStarted.await() }
+            val fixedCount = "Recognizing burst names · 2 / ${allUris.size}"
+            node(fixedCount)
+            capture("comparison-progress-held")
+            node(fixedCount)
+            scenario.onActivity { activity ->
+                val scan = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined
+                assertEquals(ComparisonProgress(ComparisonStage.BURST, "Recognizing burst names", 2, allUris.size), scan.progress)
+                assertEquals(cancelGeneration, scan.attemptGeneration)
+                assertNull(scan.result)
+            }
             tap("similarityCancelScan", "Cancel scan")
             withTimeout(10_000L) { heldStopped.await() }
             node("Scan cancelled. No files or decisions changed.")
@@ -504,6 +512,8 @@ class SimilarityDeviceTest {
         assertEquals(ComparisonCompletion.COMPLETE, allResult.burst.completion)
     }
 
+    /** Exercise the real Sort and Similarity controls and their actual durable
+     * Room results with the same five provider originals. No system deletion. */
     private suspend fun verifyGroupedWorkflows(
         photos: List<GalleryPhoto>, duplicatePair: DuplicateFolderPair, unique: Uri,
         originals: Map<Uri, ByteArray>

@@ -200,6 +200,9 @@ internal fun ComparisonActionDialog(
                     modifier = Modifier.testTag("comparisonCancelDecision")) { Text("Cancel") }
                 Button(enabled = valid && !busy, modifier = Modifier.testTag("confirmComparisonDecision"),
                     onClick = {
+                        // Reject a second delivered input even before the
+                        // disabled state reaches the native button.
+                        if (busy || !valid) return@Button
                         busy = true; failed = false
                         val uris = chosen.map { it.uri.toString() }.toSet()
                         actions.apply(chosen, action, folder,

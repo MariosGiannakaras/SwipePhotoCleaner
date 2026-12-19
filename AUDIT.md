@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-19 pre-CI I5 confirm re-entry and held-progress capture
+
+Pre-CI I5: explicit immediate busy/valid check inside Actions confirm callback, in addition to the disabled button and exact ViewModel validation, so repeated delivered input cannot initiate a second local apply before recomposition. Existing native controlled in-progress job checks the fixed 2/5 count before and after the required comparison-progress-held screenshot, then exercises physical cancellation and unchanged membership; controlled screen evidence, not real provider speed or independently measured animation. Reconciled capture definitions to 189=106 primary+83 extra; same test identities. Local re-probe: git ls-remote exit128 DNS github.com; kotlinc present, Gradle and adb absent; full/host preflight NOT_RUN. No CI/release yet.
+
 ## 2026-12-19 pre-CI I4 cancelled applicability and unavailable controls
 
 Pre-CI I4: passive refresh can leave a retained cancelled request with too few applicable files. Start again now explicitly disables for that scope and explains why, while Scan tools remains available for another request. Quality hints no longer appear on failed/unrun/not-applicable visual or similar stages. Existing exact scope and selection fences unchanged. Local Git checkout remains unavailable (DNS), direct codeload archive unavailable, Gradle/ADB absent. No host/full preflight execution or runtime PASS.
