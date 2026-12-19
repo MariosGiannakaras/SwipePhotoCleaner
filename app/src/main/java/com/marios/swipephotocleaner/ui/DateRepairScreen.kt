@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.marios.swipephotocleaner.core.CalendarRange
 import com.marios.swipephotocleaner.core.CaptureEvidenceSource
 import com.marios.swipephotocleaner.core.DateRepairCategory
+import com.marios.swipephotocleaner.core.DateRepairReason
 import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import com.marios.swipephotocleaner.core.SortScope
@@ -354,10 +355,16 @@ internal fun DateRepairScreen(
                         it.assessment?.category == DateRepairCategory.SUGGESTED &&
                         (!repairEnabled || !it.isCorrectionCandidate()) }
                 }
-                val incomplete = remember(result) { result.rows.count { it.status == DateMetadataStatus.READ &&
+                val incompleteRows = remember(result) { result.rows.filter { it.status == DateMetadataStatus.READ &&
                     it.assessment?.category != DateRepairCategory.SUGGESTED &&
                     (it.xmpIncomplete || it.assessment == null ||
                         it.assessment.category in setOf(DateRepairCategory.UNVERIFIED, DateRepairCategory.NEEDS_REVIEW)) } }
+                val incomplete = incompleteRows.size
+                var showIncompleteReasons by remember(result) { mutableStateOf(false) }
+                val incompleteReasons = remember(incompleteRows) {
+                    incompleteRows.groupingBy { it.incompleteDateReason() }.eachCount()
+                        .entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                }
                 if (session.unscannedAdditions > 0) Text(
                     "${session.unscannedAdditions} new items in date scope · not scanned",
                     style = MaterialTheme.typography.labelSmall,
@@ -369,8 +376,24 @@ internal fun DateRepairScreen(
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                 if (unavailable > 0) Text("${countLabel(unavailable)} discrepancies cannot be safely repaired",
                     style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("dateRepairUnavailable"))
-                if (incomplete > 0) Text("${countLabel(incomplete)} originals not fully verified",
-                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("dateRepairIncomplete"))
+                if (incomplete > 0) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically) {
+                        Text("${countLabel(incomplete)} originals not fully verified",
+                            style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("dateRepairIncomplete"))
+                        CompactScanAction(if (showIncompleteReasons) "Hide reasons" else "Why?",
+                            if (showIncompleteReasons) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            onClick = { showIncompleteReasons = !showIncompleteReasons },
+                            modifier = Modifier.testTag("dateRepairIncompleteReasons"))
+                    }
+                    if (showIncompleteReasons) {
+                        incompleteReasons.forEach { (reason, count) ->
+                            Text("${countLabel(count)} · $reason", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Text("These findings do not establish an incorrect date or authorize a repair.",
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 if (!repairEnabled) Text("Indexed date repair is unavailable with current Android capability.",
                     style = MaterialTheme.typography.bodySmall)
                 session.rescanRestored?.takeIf { it.kept + it.dropped > 0 }?.let {
@@ -673,4 +696,19 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
+}
+
+/** One principal recorded reason per incomplete row; never infer a failed
+ * write, a wrong date or a missing original file from absent date evidence. */
+private fun DateRepairRow.incompleteDateReason(): String = when (assessment?.reason) {
+    DateRepairReason.NO_RELIABLE_ORIGINAL -> "No reliable original date evidence"
+    DateRepairReason.INCOMPLETE_ORIGINAL_METADATA -> "Incomplete original metadata"
+    DateRepairReason.CONFLICTING_ORIGINAL -> "Conflicting date evidence"
+    DateRepairReason.UNKNOWN_GALLERY_DATE -> "Indexed date unavailable"
+    DateRepairReason.UNKNOWN_OFFSET_OR_TIME -> "Original time or offset not established"
+    DateRepairReason.FUTURE_ORIGINAL_DATE -> "Original date is in the future"
+    DateRepairReason.UNVERIFIED_HINT_DIFFERS -> "Unverified date hint differs"
+    DateRepairReason.MATCHING_DAY, DateRepairReason.LEGITIMATE_ZONE_DAY,
+    DateRepairReason.ORIGINAL_DAY_DIFFERS -> if (xmpIncomplete) "Incomplete original metadata" else "Date evidence not fully verified"
+    null -> if (xmpIncomplete) "Incomplete original metadata" else "No date assessment"
 }

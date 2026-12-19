@@ -440,6 +440,11 @@ internal fun SimilarityComparison(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             color = if (failedDecode || originalFailed || difference.failed ||
                 (showDifferences && originalsReady && active && !difference.loading && difference.maps == null))
+        if (showDifferences && active && originalsReady && !difference.loading &&
+            !difference.failed && difference.maps == null)
+            Text("No difference overlay. Side by side and Hold view remain available.",
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
                 MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         if (actions != null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {

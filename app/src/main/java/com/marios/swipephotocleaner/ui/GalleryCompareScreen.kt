@@ -263,6 +263,10 @@ internal fun GalleryCompareScreen(
                 ) {
                     ScanOptionsMenu("comparisonRescan", onSelect = { mode -> rescan(mode) })
                 }
+                if (current != null && !session.showTools)
+                    TextButton(onClick = { session.showTools = true }, modifier = Modifier.testTag("comparisonTools")) {
+                        Text("Scan tools")
+                    }
             }
             accessNotice?.let { Text(it, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -284,9 +288,11 @@ internal fun GalleryCompareScreen(
                 Text("Scan cancelled. No files or decisions changed.", modifier = Modifier.testTag("similarityScanCancelled"))
                 CompactScanAction("Start again", Icons.Default.Refresh, onClick = { start(session.combinedCacheMode, session.combinedRequest) },
                     modifier = Modifier.testTag("similarityStartAgain"))
+                TextButton(onClick = { scan.reset(); session.showTools = true }) { Text("Scan tools") }
             } else if (scan.input == key && scan.failed) {
                 Text("Unable to complete analysis. No files changed.")
                 CompactScanAction("Retry scan", Icons.Default.Refresh, onClick = { rescan(ScanCacheMode.REUSE) })
+                TextButton(onClick = { scan.reset(); session.showTools = true }) { Text("Scan tools") }
             } else if (scan.input == key && current == null) {
                 val progress = scan.progress
                 Text(if (session.combinedRequest == ComparisonRequest.ALL) "All comparison tools" else session.combinedRequest.label,
@@ -300,9 +306,6 @@ internal fun GalleryCompareScreen(
                     onClick = { scan.cancel(key, generation) }, modifier = Modifier.testTag("similarityCancelScan"))
                 Text("Only the chosen accessible files are checked. No files are changed.", style = MaterialTheme.typography.bodySmall)
             } else if (current != null && !session.showTools) {
-                TextButton(onClick = { session.showTools = true }, modifier = Modifier.testTag("comparisonTools")) {
-                    Text("Scan tools")
-                }
                 Box(Modifier.weight(1f)) {
                     SimilaritySheet(current, session, onOriginalAccess, isCurrent,
                         actions = actions, burstUngroup = burstActions, onGroup = onSortGroup, sortEligibleByMode = sortEligibleByMode)

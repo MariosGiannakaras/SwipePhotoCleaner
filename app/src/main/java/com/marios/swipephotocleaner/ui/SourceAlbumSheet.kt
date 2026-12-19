@@ -225,7 +225,9 @@ internal fun SourceAlbumSheet(
                     val selectedHere = draftScope.containsFolder(album.volume, album.path)
                     val inherited = draftSubfolders && album.key !in draft && selectedHere != draftAll
                     val detail = album.path + (if (album.volume.equals("external_primary", true)) "" else " · ${album.volume}") +
-                        if (inherited) (if (draftAll) " · Omitted by parent" else " · Included by parent") else ""
+                        (if (inherited) (if (draftAll) " · Omitted by parent" else " · Included by parent") else "") +
+                        if (album.remaining == 0 && countSuffix in listOf("available items", "available photos"))
+                            " · No items in current scope" else ""
                     SourceAlbumRow(folderDisplayName(album.path, aliases), countText(album.remaining.toLong(), compact = true), album.cover,
                         selectedHere, "sourceAlbum:${album.key}", detail, enabled = !inherited) {
                         choose(if (album.key in draft) draft - album.key else draft + album.key)
