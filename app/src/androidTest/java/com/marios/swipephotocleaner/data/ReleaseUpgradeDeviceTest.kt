@@ -28,7 +28,7 @@ class ReleaseUpgradeDeviceTest {
 
     @Test fun signedUpgradePreservesPairAndPendingPhoto() {
         assertEquals("verify", InstrumentationRegistry.getArguments().getString("spc_release_upgrade"))
-        assertEquals(25L, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
+        assertEquals(26L, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
         assertTrue(pref.contains("uri"))
         runBlocking {
             val database = AppDatabase.get(context)
@@ -45,9 +45,16 @@ class ReleaseUpgradeDeviceTest {
             assertEquals("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", original.sha256)
             assertEquals(pref.getLong("createdAt", -1), original.touched)
             val dao = database.dao()
-            // Schema 19 had no repair-history rows; migration must not invent receipts.
-            assertTrue(dao.allRepairHistory().isEmpty())
             val uri = Uri.parse(requireNotNull(pref.getString("uri", null)))
+            // The actual v0.1.24 baseline already has schema 20. Require
+            // exact preservation of its synthetic terminal attempt; no
+            // fabricated successful repair or new actionable journal.
+            val createdAt = pref.getLong("createdAt", -1)
+            assertEquals(listOf(RepairHistoryItem(
+                "batch:upgrade-fixture-repair:0", "upgrade-fixture-repair", 0, "BURST",
+                uri.toString(), requireNotNull(pref.getString("name", null)), origin,
+                null, null, "spc_upgrade_not_attempted.jpg", "FINAL", "NOT_ATTEMPTED",
+                null, createdAt, createdAt)), dao.allRepairHistory())
             assertNull(dao.moveDateEvidenceFor(uri.toString()))
             assertNull(dao.duplicateDateEvidenceFor(uri.toString()))
             assertFalse(dao.hasUnresolvedRepairJournal())

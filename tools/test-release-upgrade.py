@@ -12,7 +12,7 @@ TOOLS = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("abi", TOOLS / "check-release-upgrade-abi.py")
 abi = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(abi)
-STAGE = "RELEASE_UPGRADE_STAGE_PASS version=25 schema=19 fixture=committed"
+STAGE = "RELEASE_UPGRADE_STAGE_PASS version=25 schema=20 fixture=committed"
 VERIFY = "RELEASE_UPGRADE_VERIFY_PASS version=26 fixture=preserved"
 FINAL = "RELEASE_INSTALL_UPGRADE_PASS"
 PACKAGE = "com.marios.swipephotocleaner"
@@ -86,7 +86,7 @@ events, state = Path(os.environ["EVENTS"]), Path(os.environ["STATE"])
 with events.open("a") as f:
     f.write(json.dumps(args) + "\n")
 s = json.loads(state.read_text()) if state.exists() else {"version": 0, "phase": "", "launches": 0, "stopped": False}
-stage = "RELEASE_UPGRADE_STAGE_PASS version=25 schema=19 fixture=committed"
+stage = "RELEASE_UPGRADE_STAGE_PASS version=25 schema=20 fixture=committed"
 verify = "RELEASE_UPGRADE_VERIFY_PASS version=26 fixture=preserved"
 def save():
     state.write_text(json.dumps(s))

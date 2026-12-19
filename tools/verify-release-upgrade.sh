@@ -67,7 +67,7 @@ adb install "$dir/SwipePhotoCleaner-0.1.24.apk"
 adb install "$dir/instrumentation.apk"
 adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
 launch 25
-phase stage "$stage_test" "RELEASE_UPGRADE_STAGE_PASS version=25 schema=19 fixture=committed"
+phase stage "$stage_test" "RELEASE_UPGRADE_STAGE_PASS version=25 schema=20 fixture=committed"
 stop_legacy
 # No uninstall, clear-data, downgrade, debug signature or replacement signing key.
 adb install -r "$dir/SwipePhotoCleaner-0.1.25.apk"

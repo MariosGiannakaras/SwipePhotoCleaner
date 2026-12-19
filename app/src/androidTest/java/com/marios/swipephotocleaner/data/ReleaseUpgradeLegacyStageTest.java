@@ -39,7 +39,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         assertEquals("stage", InstrumentationRegistry.getArguments().getString("spc_release_upgrade"));
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         assertEquals("com.marios.swipephotocleaner", context.getPackageName());
-        assertEquals(24L, context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode());
+        assertEquals(25L, context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode());
         SharedPreferences pref = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         assertFalse("Stage must run on a fresh disposable test install", pref.contains("uri"));
         File dbPath = context.getDatabasePath("swipe-photo-cleaner.db");
@@ -56,13 +56,13 @@ public final class ReleaseUpgradeLegacyStageTest {
         // Open without CREATE_IF_NECESSARY: a missing or wrong schema cannot
         // silently create a substitute database. Refuse nonempty user data.
         try (SQLiteDatabase legacy = SQLiteDatabase.openDatabase(dbPath.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE)) {
-            assertEquals(19, legacy.getVersion());
+            assertEquals(20, legacy.getVersion());
             legacy.beginTransaction();
             try {
                 for (String table : new String[]{"folder_pairs", "pending_decisions",
                         "global_exclusions", "sort_progress", "keep_reviews", "batch_receipt", "operation_history",
                         "destination_aliases", "decision_events", "decision_predecessors",
-                        "move_date_evidence", "duplicate_date_evidence", "repair_journal"}) {
+                        "move_date_evidence", "duplicate_date_evidence", "repair_journal", "repair_operation_history"}) {
                     try (Cursor count = legacy.rawQuery("SELECT COUNT(*) FROM " + table, null)) {
                         assertTrue(count.moveToFirst());
                         assertEquals("Expected empty legacy table " + table, 0, count.getInt(0));
@@ -123,7 +123,7 @@ public final class ReleaseUpgradeLegacyStageTest {
                 pending.put("queuedAt", createdAt);
                 legacy.insertOrThrow("pending_decisions", null, pending);
 
-                // An actual schema-19 unbatched historical journal row must survive
+                // An actual schema-20 unbatched historical journal row must survive
                 // the in-place update without becoming an actionable decision.
                 ContentValues journal = new ContentValues();
                 journal.put("photoUri", uri.toString());
@@ -157,6 +157,24 @@ public final class ReleaseUpgradeLegacyStageTest {
                 receipt.remove("id");
                 receipt.put("destinationPath", DESTINATION);
                 legacy.insertOrThrow("operation_history", null, receipt);
+
+                // Schema 20 already contains presentation-only repair history.
+                // Stage a synthetic denied attempt, not a provider mutation or
+                // an actionable repair journal. It must survive unchanged.
+                ContentValues repairHistory = new ContentValues();
+                repairHistory.put("operationId", "batch:upgrade-fixture-repair:0");
+                repairHistory.put("batchId", "upgrade-fixture-repair");
+                repairHistory.put("position", 0);
+                repairHistory.put("kind", "BURST");
+                repairHistory.put("photoUri", uri.toString());
+                repairHistory.put("name", name);
+                repairHistory.put("folder", ORIGIN);
+                repairHistory.put("targetName", "spc_upgrade_not_attempted.jpg");
+                repairHistory.put("phase", "FINAL");
+                repairHistory.put("outcome", "NOT_ATTEMPTED");
+                repairHistory.put("createdAtMs", createdAt);
+                repairHistory.put("updatedAtMs", createdAt);
+                legacy.insertOrThrow("repair_operation_history", null, repairHistory);
 
                 ContentValues cursor = new ContentValues();
                 cursor.put("modeKey", "pair:" + pairId);
@@ -208,7 +226,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         assertTrue(pref.edit().putString("uri", uri.toString()).putString("hash", hash(resolver, uri))
                 .putLong("pairId", pairId).putLong("journalId", journalId).putString("name", name)
                 .putLong("size", size).putLong("modified", modified).putLong("createdAt", createdAt).commit());
-        Log.i(TAG, "RELEASE_UPGRADE_STAGE_PASS version=25 schema=19 fixture=committed");
+        Log.i(TAG, "RELEASE_UPGRADE_STAGE_PASS version=25 schema=20 fixture=committed");
     }
 
     private static String hash(ContentResolver resolver, Uri uri) throws Exception {
