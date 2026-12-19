@@ -22,7 +22,7 @@ import java.security.MessageDigest;
 import static org.junit.Assert.*;
 
 /**
- * Runs against the actual distributed v0.1.23 APK, not the candidate.
+ * Runs against the actual distributed v0.1.24 APK, not the candidate.
  * Deliberately Java + platform APIs only: no candidate Kotlin, coroutines,
  * Room, entities, generated ABI, or application classes may be loaded here.
  * The host verifies the compiled class dependencies before release signing.
@@ -152,7 +152,7 @@ public final class ReleaseUpgradeLegacyStageTest {
                 receipt.put("status", "completed");
                 receipt.put("updatedAt", createdAt);
                 legacy.insertOrThrow("batch_receipt", null, receipt);
-                // v0.1.23 writes both receipt stores; unlike the old
+                // v0.1.24 writes both receipt stores; unlike the old
                 // schema-7 fixture no migration will backfill this history.
                 receipt.remove("id");
                 receipt.put("destinationPath", DESTINATION);
@@ -208,7 +208,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         assertTrue(pref.edit().putString("uri", uri.toString()).putString("hash", hash(resolver, uri))
                 .putLong("pairId", pairId).putLong("journalId", journalId).putString("name", name)
                 .putLong("size", size).putLong("modified", modified).putLong("createdAt", createdAt).commit());
-        Log.i(TAG, "RELEASE_UPGRADE_STAGE_PASS version=24 schema=19 fixture=committed");
+        Log.i(TAG, "RELEASE_UPGRADE_STAGE_PASS version=25 schema=19 fixture=committed");
     }
 
     private static String hash(ContentResolver resolver, Uri uri) throws Exception {

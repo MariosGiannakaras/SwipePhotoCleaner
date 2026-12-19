@@ -57,26 +57,26 @@ jobs:
           python3 tools/test-summarize-ci-evidence.py
           python3 tools/test-release-manifest.py
           python3 tools/test-release-upgrade.py
-      - name: Download and pin the actual previously distributed v0.1.23 APK
+      - name: Download and pin the actual previously distributed v0.1.24 APK
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/spc-release"
-          gh release download v0.1.23 --repo "$GITHUB_REPOSITORY" --pattern SwipePhotoCleaner-0.1.23.apk --dir "$RUNNER_TEMP/spc-release"
+          gh release download v0.1.24 --repo "$GITHUB_REPOSITORY" --pattern SwipePhotoCleaner-0.1.24.apk --dir "$RUNNER_TEMP/spc-release"
           cd "$RUNNER_TEMP/spc-release"
-          printf '%s\n' 'a1448f38f059022cea050e523f4f66380ca7060e4df6c3303b9b1db8a89637fe  SwipePhotoCleaner-0.1.23.apk' | sha256sum -c -
+          printf '%s\n' '47787dc622e815428395127aa33ffd287ab376110f3fe688b6b0deb1c669c6a8  SwipePhotoCleaner-0.1.24.apk' | sha256sum -c -
       - name: Validate merged release manifest before packaging
         run: |
           set -euo pipefail
           gradle :app:processReleaseManifestForPackage --no-daemon --console=plain --info --stacktrace
-          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 25 --version 0.1.24 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
+          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 26 --version 0.1.25 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
       - name: Provision security-pinned protobuf runtime (bounded transient download retry)
         run: bash tools/prepare-protobuf.sh
       - name: Provision pinned Robolectric SDK (bounded transient download retry)
         run: bash tools/prepare-robolectric-sdk.sh
-      - name: Build version 25 release candidate, temporary test APK, unit tests and lint
+      - name: Build version 26 release candidate, temporary test APK, unit tests and lint
         run: gradle :app:assembleRelease :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintRelease --no-daemon --stacktrace
       - name: Verify compiled release upgrade fixture ABI before signing
         run: |
@@ -86,7 +86,7 @@ jobs:
         shell: bash
         run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 218 --reports app/build/test-results/testDebugUnitTest --output "$RUNNER_TEMP/release-jvm-summary.txt"
       - name: Validate unsigned release APK manifest before signing
-        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/release/app-release-unsigned.apk --code 25 --version 0.1.24
+        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/release/app-release-unsigned.apk --code 26 --version 0.1.25
       - name: Sign candidate and instrumentation; verify prior distributed APK and pinned key
         env:
           SPC_RELEASE_KEYSTORE_B64: ${{ secrets.SPC_RELEASE_KEYSTORE_B64 }}
@@ -215,22 +215,22 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           # Do not upload the prior distributed APK or instrumentation again.
           # A duplicate release/tag fails rather than overwriting a release.
-          printf '%s\n' 'Signed Android release 0.1.24 (versionCode 25).' '' "Source: $GITHUB_SHA" 'Android 17 install/launch and upgrade from the actual distributed v0.1.23 APK, preserving pair, pending row and synthetic photo SHA-256, passed.' > release-notes.txt
+          printf '%s\n' 'Signed Android release 0.1.25 (versionCode 26).' '' "Source: $GITHUB_SHA" 'Android 17 install/launch and upgrade from the actual distributed v0.1.24 APK, preserving pair, pending row and synthetic photo SHA-256, passed.' > release-notes.txt
           # Refuse an existing tag unless it already refers to this exact
           # audited build; never overwrite the released asset.
-          if tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.24" --jq .object.sha 2>/dev/null)"; then
+          if tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.25" --jq .object.sha 2>/dev/null)"; then
             [[ "$tag_sha" == "$GITHUB_SHA" ]] || { echo "::error::Release tag points at another source"; exit 1; }
           fi
-          gh release create v0.1.24 SwipePhotoCleaner-0.1.24.apk SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'SwipePhotoCleaner 0.1.24' --notes-file release-notes.txt
+          gh release create v0.1.25 SwipePhotoCleaner-0.1.25.apk SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'SwipePhotoCleaner 0.1.25' --notes-file release-notes.txt
           # The previous release was created successfully but immediate
           # tag readback returned 404. Retry only bounded read-only lookups;
           # a positive mismatched tag or asset set is a hard failure.
           verified=false
           for delay in 1 2 4 8 16; do
-            if tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.24" --jq .object.sha)" &&
-               assets="$(gh release view v0.1.24 --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '.assets | map(.name) | sort | join(",")')"; then
+            if tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.25" --jq .object.sha)" &&
+               assets="$(gh release view v0.1.25 --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '.assets | map(.name) | sort | join(",")')"; then
               [[ "$tag_sha" == "$GITHUB_SHA" ]]
-              [[ "$assets" == 'SHA256SUMS.txt,SwipePhotoCleaner-0.1.24.apk' ]]
+              [[ "$assets" == 'SHA256SUMS.txt,SwipePhotoCleaner-0.1.25.apk' ]]
               verified=true
               break
             fi

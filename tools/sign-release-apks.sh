@@ -45,15 +45,15 @@ assert_release() {
 # Never rebuild or re-sign the baseline: it must be the actual distributed APK.
 (
   cd "$out"
-  printf '%s\n' 'a1448f38f059022cea050e523f4f66380ca7060e4df6c3303b9b1db8a89637fe  SwipePhotoCleaner-0.1.23.apk' | sha256sum -c -
+  printf '%s\n' '47787dc622e815428395127aa33ffd287ab376110f3fe688b6b0deb1c669c6a8  SwipePhotoCleaner-0.1.24.apk' | sha256sum -c -
 )
-verify_signed "$out/SwipePhotoCleaner-0.1.23.apk"
-assert_release "$out/SwipePhotoCleaner-0.1.23.apk" 24 0.1.23
-sign app/build/outputs/apk/release/app-release-unsigned.apk "$out/SwipePhotoCleaner-0.1.24.apk"
+verify_signed "$out/SwipePhotoCleaner-0.1.24.apk"
 assert_release "$out/SwipePhotoCleaner-0.1.24.apk" 25 0.1.24
+sign app/build/outputs/apk/release/app-release-unsigned.apk "$out/SwipePhotoCleaner-0.1.25.apk"
+assert_release "$out/SwipePhotoCleaner-0.1.25.apk" 26 0.1.25
 sign app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$out/instrumentation.apk"
 (
   cd "$out"
-  sha256sum SwipePhotoCleaner-0.1.24.apk > SHA256SUMS.txt
+  sha256sum SwipePhotoCleaner-0.1.25.apk > SHA256SUMS.txt
 )
-echo "RELEASE_SIGNATURE_AND_MANIFEST_PASS version=0.1.24 code=25"
+echo "RELEASE_SIGNATURE_AND_MANIFEST_PASS version=0.1.25 code=26"
