@@ -508,6 +508,7 @@ internal fun SimilaritySheet(
                                 val eligibleCount = maxEligibleGroupMembers(exactGroup.photos, sortEligibleByMode.values)
                                 if (onGroup != null) Text(
                                     groupSortEligibilityLabel(eligibleCount),
+                                    modifier = Modifier.testTag("groupSortEligibility:${exactGroup.id}"),
                                     style = MaterialTheme.typography.bodySmall)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(onClick = {
@@ -591,6 +592,7 @@ internal fun SimilaritySheet(
                                 }
                                 if (onGroup != null) Text(
                                     groupSortEligibilityLabel(eligibleCount),
+                                    modifier = Modifier.testTag("groupSortEligibility:${group.id}"),
                                     style = MaterialTheme.typography.bodySmall)
                                 if (group.kind == SimilarityKind.BURST) {
                                     val first = group.photos.first()

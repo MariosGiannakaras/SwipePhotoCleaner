@@ -870,7 +870,7 @@ class SimilarityDeviceTest {
                     assertEquals("trash", dao.pendingFor(member.uri.toString())?.target)
                     assertNull(dao.keptFor(member.uri.toString()))
                 }
-                findVisibleListNode(device, "duplicateFileList", By.text("At most 0 eligible in one sorting mode · need 2"), "No eligible queued copies")
+                findVisibleListNode(device, "duplicateFileList", By.res("groupSortEligibility:${exactCard.id}").text("At most 0 eligible in one sorting mode · need 2"), "No eligible queued copies")
                 findVisibleListNode(device, "duplicateFileList", By.res("similaritySort:${exactCard.id}"), "Disabled scoped exact Sort group")
                 awaitNativeAction(device, "similaritySort:${exactCard.id}", "Sort group", enabled = false)
                 // A/B and individual file preview remain available despite
@@ -3389,7 +3389,7 @@ class SimilarityDeviceTest {
                 clickNavigateBack(device)
                 requireNotNull(device.wait(Until.findObject(By.res("duplicateFileList")), 30_000))
                 findVisibleListNode(device, "duplicateFileList",
-                    By.text("1 eligible to sort · at least 2 required"), "Retained group eligibility")
+                    By.res("groupSortEligibility:${exactGroup.id}").text("At most 1 eligible in one sorting mode · need 2"), "Retained group eligibility")
                 findVisibleListNode(device, "duplicateFileList",
                     By.res("similaritySort:${exactGroup.id}"), "Disabled retained Sort group")
                 awaitNativeAction(device, "similaritySort:${exactGroup.id}", "Sort group", enabled = false)
@@ -3408,7 +3408,7 @@ class SimilarityDeviceTest {
                 requireNotNull(device.wait(Until.findObject(By.res("duplicateFileList")), 30_000))
                 assertEquals(beforeExact, dao.progressFor(exactMode))
                 findVisibleListNode(device, "duplicateFileList",
-                    By.text("2 eligible to sort"), "Restored group eligibility")
+                    By.res("groupSortEligibility:${exactGroup.id}").text("Up to 2 eligible in one sorting mode"), "Restored group eligibility")
                 findVisibleListNode(device, "duplicateFileList",
                     By.res("similaritySort:${exactGroup.id}"), "Enabled restored Sort group")
                 val exactSort = awaitNativeAction(device, "similaritySort:${exactGroup.id}", "Sort group", enabled = true)

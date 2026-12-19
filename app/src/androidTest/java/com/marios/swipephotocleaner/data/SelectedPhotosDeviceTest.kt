@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityNodeInfo
 import android.net.Uri
 import android.provider.MediaStore
 import android.os.SystemClock
@@ -56,6 +58,63 @@ class SelectedPhotosDeviceTest {
         return "package=" + pkg +
             " labels=" + labels(By.clazz("android.widget.TextView")) +
             " buttons=" + labels(By.clazz("android.widget.Button"))
+    }
+
+    private data class PickerSelectionObservation(
+        val count: Int, val preview: Boolean, val done: Rect?
+    )
+
+    /** Actual Android 37 Google Photo Picker permission-management mode.
+     * Count and Done belong to the same freshly observed system window.
+     * Do not substitute generic button matching or infer selection from a tap. */
+    private fun pickerSelectionObservation(): PickerSelectionObservation? {
+        val pickerPackage = "com.google.android.photopicker"
+        if (device.currentPackageName != pickerPackage) return null
+        val root = freshNativeRoot(instrumentation.uiAutomation) ?: return null
+        val counts = mutableListOf<Int>()
+        var header = false
+        var previews = 0
+        val done = mutableListOf<Rect?>()
+        fun visit(node: AccessibilityNodeInfo) {
+            if (node.packageName?.toString() == pickerPackage && node.isVisibleToUser) {
+                val label = node.text?.toString()
+                when (label) {
+                    "Manage the photos and videos SwipePhotoCleaner has access to" -> header = true
+                    "Preview" -> previews++
+                    "Done" -> done.add(Rect().also { node.getBoundsInScreen(it) }
+                        .takeIf { node.isEnabled && !it.isEmpty })
+                    else -> label?.toIntOrNull()?.let { counts.add(it) }
+                }
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                try { visit(child) } finally { child.recycle() }
+            }
+        }
+        try {
+            if (root.packageName?.toString() != pickerPackage) return null
+            visit(root)
+        } finally { root.recycle() }
+        val count = counts.singleOrNull() ?: return null
+        if (!header || previews > 1 || done.size != 1 ||
+            device.currentPackageName != pickerPackage) return null
+        return PickerSelectionObservation(count, previews == 1, done.single())
+    }
+
+    private fun awaitPickerSelection(count: Int): PickerSelectionObservation {
+        val deadline = SystemClock.uptimeMillis() + 15_000L
+        var previous: PickerSelectionObservation? = null
+        do {
+            val current = pickerSelectionObservation()
+            if (current != null && current == previous && current.count == count &&
+                current.preview == (count == 1) && (count == 0 || current.done != null)) {
+                return current
+            }
+            previous = current
+            SystemClock.sleep(150)
+        } while (SystemClock.uptimeMillis() < deadline)
+        throw AssertionError("Native Google picker must show exact selection count $count; " +
+            "observed=$previous; " + foreground())
     }
 
     private fun greenThumbnail(): Pair<Int, Int>? {
@@ -587,36 +646,19 @@ class SelectedPhotosDeviceTest {
                 }
                 assertNotNull("System selector lacks green synthetic thumbnails: " + foreground(), green)
                 val thumbnail = requireNotNull(green)
-                println("M06_SELECTED_BEFORE_THUMBNAIL: " + foreground())
-                assertTrue("System picker must still be foreground before the single thumbnail input",
-                    device.currentPackageName?.let { it.isNotBlank() && it != context.packageName } == true)
-                assertFalse("Expected an unselected native picker before input",
-                    device.hasObject(By.text("Allow (1)")))
+                val initial = awaitPickerSelection(0)
+                println("M06_SELECTED_BEFORE_THUMBNAIL: $initial; " + foreground())
+                assertEquals("Picker must still show zero before the single thumbnail input",
+                    initial, pickerSelectionObservation())
                 assertTrue("One physical thumbnail input required",
                     device.click(thumbnail.first, thumbnail.second))
-                // Android permission-mode PhotoPicker exposes the selected
-                // count in Allow (N). An enabled generic Allow/Done button
-                // can commit zero selections; never confirm that state.
-                val oneSelected = By.text("Allow (1)").enabled(true)
-                val selectionDeadline = SystemClock.uptimeMillis() + 15_000L
-                var previousBounds: android.graphics.Rect? = null
-                var stableBounds: android.graphics.Rect? = null
-                do {
-                    val bounds = runCatching {
-                        if (device.currentPackageName == context.packageName) null
-                        else device.findObject(oneSelected)?.visibleBounds?.takeUnless { it.isEmpty }
-                    }.getOrNull()
-                    if (bounds != null && bounds == previousBounds) {
-                        stableBounds = bounds
-                        break
-                    }
-                    previousBounds = bounds
-                    SystemClock.sleep(150)
-                } while (SystemClock.uptimeMillis() < selectionDeadline)
-                println("M06_SELECTED_BEFORE_CONFIRM: " + foreground())
-                val confirmed = requireNotNull(stableBounds) {
-                    "Native picker must observe exactly one selected image before confirmation; " + foreground()
-                }
+                val selectedOne = awaitPickerSelection(1)
+                println("M06_SELECTED_BEFORE_CONFIRM: $selectedOne; " + foreground())
+                // The actual Google picker exposes the count separately
+                // from Done; #289 proved this state, not an Allow (1) label.
+                assertEquals("Fresh selected-count state before confirmation",
+                    selectedOne, pickerSelectionObservation())
+                val confirmed = requireNotNull(selectedOne.done)
                 assertTrue("One physical selected-count confirmation required",
                     device.click(confirmed.centerX(), confirmed.centerY()))
                 println("M06_SELECTED_CONFIRM_INPUT_DELIVERED")
