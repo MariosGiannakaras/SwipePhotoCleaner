@@ -10,6 +10,12 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-19 connector source-contract reconciliation
+
+**ACTIVE — 2026-12-19 committed source/inventory reconciliation; 4/12.** Exact source `b43105b021e693ec9610ff54411e8a96d4884b05` compared to actual immutable v0.1.24 release `f70a6ca5d7b9ec7f349c316826f19bec19f0f5db`: both complete trees, 105/105 main Kotlin paths present, 96 identical blobs and 9 changed (ComparisonAnalysis, SimilarityScanner, ComparisonActions, DateRepairScreen, GalleryCompareScreen, GalleryPresentation, PhotoWidgets, SimilaritySheet, SourceAlbumSheet). Existing Room/organizer, sort/Undo, move/trash, recovery and repair implementation files retained exactly; approved selective Compare/Actions/clarity source and targeted regressions committed. M03/M04 source presence criteria satisfied only; not a current runtime or safety PASS. Connector-executed 11/11 source-contract assertions on this SHA passed: candidate code/version, signing prior/candidate, manifests/publication, all four baseline hash owners, viewport 25/26 pairing, real schema20 native/host markers, repair history stage/verify, strict screenshot partition 187=106+81, all three new capture owners, native UI tag matches and fail-closed audit directives. All seven changed test/helper files compared to baseline: exact regex-extracted @Test identities unchanged (0,55,1,1,1,3,12 respectively). Full host/Gradle/Android execution unavailable (current local probe Gradle/ADB absent, git DNS failure); no CI/release. Next M05/M06: complete adversarial pre-CI audit of changed source/callers including motion, cache and stale approval, apply docs/CI_PREFLIGHT.md, batch integrated exact-source run only when preflight ready. Phase 1/4, 4/12; no user action.
+
+No new runtime or independent audit claim. Open acceptance entry remains PENDING; prior release evidence is historical. Continue the changed-owner pre-CI audit before dispatch, and verify all current native/visual evidence after CI.
+
 ## 2026-12-19 group action/eligibility checkpoint H
 
 Sort labels now reflect the existing max-per-mode eligibility, not a union across incompatible sorting modes; ungroup subset count is based on actual scoped selectable frames. Added native group Actions select/deselect/cancel and retained owner assertions plus one mandatory capture. Source inventory 187 (106/81). No changed media authority or observed provider write, no current host/native/visual PASS.
