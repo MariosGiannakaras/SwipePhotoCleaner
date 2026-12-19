@@ -62,10 +62,16 @@ class SelectedPhotosDeviceTest {
         val png = File(context.cacheDir, "m06-selected-synthetic-picker.png")
         try {
             val deadline = SystemClock.uptimeMillis() + 20_000
+            var previous: Pair<String, Pair<Int, Int>>? = null
             while (SystemClock.uptimeMillis() < deadline) {
                 val foregroundPackage = device.currentPackageName
+                var candidate: Pair<Int, Int>? = null
+                // A failed screenshot must not leave the previous PNG as a
+                // new observation; confirm foreground on both sides.
+                png.delete()
                 if (device.takeScreenshot(png) && !foregroundPackage.isNullOrBlank() &&
-                    foregroundPackage != context.packageName) {
+                    foregroundPackage != context.packageName &&
+                    device.currentPackageName == foregroundPackage) {
                     val bitmap = BitmapFactory.decodeFile(png.absolutePath)
                     if (bitmap != null) {
                         try {
@@ -74,15 +80,18 @@ class SelectedPhotosDeviceTest {
                                 return Color.green(p) > 140 &&
                                     Color.red(p) < 100 && Color.blue(p) < 100
                             }
-                            // Native permission/photo picker may render as a
-                            // low bottom sheet; scan all but system-bar edges.
-                            for (y in 60 until bitmap.height - 60 step 12) {
+                            // Require an interior patch of the synthetic
+                            // thumbnail, not its edge or a small green icon.
+                            search@ for (y in 60 until bitmap.height - 60 step 12) {
                                 for (x in bitmap.width / 20 until bitmap.width * 19 / 20 step 12) {
-                                    if (x < 18 || y < 18 || x + 18 >= bitmap.width ||
-                                        y + 18 >= bitmap.height) continue
-                                    if (green(x, y) && green(x - 12, y) &&
-                                        green(x + 12, y) && green(x, y - 12) &&
-                                        green(x, y + 12)) return Pair(x, y)
+                                    if (x < 36 || y < 36 || x + 36 >= bitmap.width ||
+                                        y + 36 >= bitmap.height) continue
+                                    if (green(x, y) && green(x - 24, y) &&
+                                        green(x + 24, y) && green(x, y - 24) &&
+                                        green(x, y + 24)) {
+                                        candidate = Pair(x, y)
+                                        break@search
+                                    }
                                 }
                             }
                         } finally {
@@ -90,6 +99,9 @@ class SelectedPhotosDeviceTest {
                         }
                     }
                 }
+                val observed = candidate?.let { point -> foregroundPackage?.let { it to point } }
+                if (observed != null && observed == previous) return observed.second
+                previous = observed
                 SystemClock.sleep(300)
             }
             // This is a disposable emulator with only test-created foreign
@@ -576,6 +588,10 @@ class SelectedPhotosDeviceTest {
                 assertNotNull("System selector lacks green synthetic thumbnails: " + foreground(), green)
                 val thumbnail = requireNotNull(green)
                 println("M06_SELECTED_BEFORE_THUMBNAIL: " + foreground())
+                assertTrue("System picker must still be foreground before the single thumbnail input",
+                    device.currentPackageName?.let { it.isNotBlank() && it != context.packageName } == true)
+                assertFalse("Expected an unselected native picker before input",
+                    device.hasObject(By.text("Allow (1)")))
                 assertTrue("One physical thumbnail input required",
                     device.click(thumbnail.first, thumbnail.second))
                 // Android permission-mode PhotoPicker exposes the selected
