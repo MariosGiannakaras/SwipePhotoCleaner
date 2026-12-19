@@ -145,8 +145,10 @@ internal fun ComparisonActionDialog(
                 style = MaterialTheme.typography.bodySmall)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 itemVerticalAlignment = Alignment.CenterVertically) {
-                Text("${chosen.size} selected", style = MaterialTheme.typography.titleSmall)
-                TextButton(enabled = !busy && eligibleUris.isNotEmpty(), onClick = {
+                Text("${chosen.size} selected", style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.testTag("comparisonSelectedCount"))
+                TextButton(enabled = !busy && eligibleUris.isNotEmpty(),
+                    modifier = Modifier.testTag("comparisonSelectEligible"), onClick = {
                     selected = if (selected.containsAll(eligibleUris)) emptySet() else eligibleUris
                 }) { Text(if (eligibleUris.isNotEmpty() && selected.containsAll(eligibleUris))
                     "Deselect all" else "Select eligible") }
@@ -194,7 +196,8 @@ internal fun ComparisonActionDialog(
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
                 itemVerticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onClose, enabled = !busy) { Text("Cancel") }
+                TextButton(onClick = onClose, enabled = !busy,
+                    modifier = Modifier.testTag("comparisonCancelDecision")) { Text("Cancel") }
                 Button(enabled = valid && !busy, modifier = Modifier.testTag("confirmComparisonDecision"),
                     onClick = {
                         busy = true; failed = false

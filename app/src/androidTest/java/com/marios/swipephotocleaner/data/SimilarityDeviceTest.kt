@@ -640,6 +640,26 @@ class SimilarityDeviceTest {
                 }
                 node("Sort frames")
                 capture("similarity-burst-results")
+                findVisibleListNode(device, "similarityResultsList", By.res("comparisonGroupActions:${burst.id}"), "Group Actions")
+                tap("comparisonGroupActions:${burst.id}", "Actions")
+                node("Choose photo decisions")
+                requireNotNull(device.wait(Until.findObject(By.res("comparisonSelectedCount").text("0 selected")), 15_000))
+                awaitNativeAction(device, "confirmComparisonDecision", "Confirm 0", enabled = false)
+                tap("comparisonSelectEligible", "Select eligible")
+                requireNotNull(device.wait(Until.findObject(By.res("comparisonSelectedCount").text("3 selected")), 15_000))
+                awaitNativeAction(device, "confirmComparisonDecision", "Confirm 3", enabled = true)
+                capture("comparison-group-actions")
+                tap("comparisonSelectEligible", "Deselect all")
+                awaitNativeAction(device, "confirmComparisonDecision", "Confirm 0", enabled = false)
+                tap("comparisonCancelDecision", "Cancel")
+                requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 15_000))
+                assertEquals(before, dao.allPending().toSet())
+                scenario.onActivity { activity ->
+                    val scan = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined
+                    assertSame(retainedAnalysis, scan.result)
+                    assertEquals(retainedGeneration, scan.attemptGeneration)
+                }
+                findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${burst.id}"), "Sort frames")
                 tap("similaritySort:${burst.id}", "Sort frames")
                 requireNotNull(device.wait(Until.findObject(By.res("compareSortMode:${first.id}").enabled(true)), 30_000)).click()
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Burst shots · 3 remaining")), 30_000))
@@ -819,7 +839,7 @@ class SimilarityDeviceTest {
                     assertEquals("trash", dao.pendingFor(member.uri.toString())?.target)
                     assertNull(dao.keptFor(member.uri.toString()))
                 }
-                findVisibleListNode(device, "duplicateFileList", By.text("0 eligible to sort · at least 2 required"), "No eligible queued copies")
+                findVisibleListNode(device, "duplicateFileList", By.text("At most 0 eligible in one sorting mode · need 2"), "No eligible queued copies")
                 findVisibleListNode(device, "duplicateFileList", By.res("similaritySort:${exactCard.id}"), "Disabled scoped exact Sort group")
                 awaitNativeAction(device, "similaritySort:${exactCard.id}", "Sort group", enabled = false)
                 // A/B and individual file preview remain available despite

@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-19 group action/eligibility checkpoint H
+
+Sort labels now reflect the existing max-per-mode eligibility, not a union across incompatible sorting modes; ungroup subset count is based on actual scoped selectable frames. Added native group Actions select/deselect/cancel and retained owner assertions plus one mandatory capture. Source inventory 187 (106/81). No changed media authority or observed provider write, no current host/native/visual PASS.
+
 ## 2026-12-19 cancellation retention checkpoint G
 
 Source issue: passive catalog input mismatch was resetting the explicit cancelled state rather than using RetainedScan.invalidateInput. Corrected passive path without changing explicit scope/access invalidation or enabling automatic scans. Existing grouped test adds a real native Cancel on a controlled in-progress ViewModel job, stop/resume retained cancellation, no result/progress, stale-generation refusal and explicit different tool afterward. This is native UI/owner coverage, not provider speed/real-progress evidence. Actual execution pending.

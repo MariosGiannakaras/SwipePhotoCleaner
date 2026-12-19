@@ -73,6 +73,10 @@ internal fun maxEligibleGroupMembers(group: Collection<GalleryPhoto>,
     modes: Collection<Set<GalleryPhoto>>): Int =
     modes.maxOfOrNull { allowed -> group.count { it in allowed } } ?: 0
 
+internal fun groupSortEligibilityLabel(maxInMode: Int): String =
+    if (maxInMode < 2) "At most $maxInMode eligible in one sorting mode · need 2"
+    else "Up to $maxInMode eligible in one sorting mode"
+
 
 /** A saved group requirement never restores membership or authorizes a
  * decision. It only refuses to widen the deck when that exact owner is lost. */

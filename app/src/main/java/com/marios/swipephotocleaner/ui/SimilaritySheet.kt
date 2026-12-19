@@ -506,7 +506,7 @@ internal fun SimilaritySheet(
                             if (exactGroup != null && exactGroup.photos.all { it.kind == MediaKind.PHOTO }) {
                                 val eligibleCount = maxEligibleGroupMembers(exactGroup.photos, sortEligibleByMode.values)
                                 if (onGroup != null) Text(
-                                    "$eligibleCount eligible to sort" + if (eligibleCount < 2) " · at least 2 required" else "",
+                                    groupSortEligibilityLabel(eligibleCount),
                                     style = MaterialTheme.typography.bodySmall)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(onClick = {
@@ -589,7 +589,7 @@ internal fun SimilaritySheet(
                                         modifier = Modifier.align(Alignment.CenterVertically))
                                 }
                                 if (onGroup != null) Text(
-                                    "$eligibleCount eligible to sort" + if (eligibleCount < 2) " · at least 2 required" else "",
+                                    groupSortEligibilityLabel(eligibleCount),
                                     style = MaterialTheme.typography.bodySmall)
                                 if (group.kind == SimilarityKind.BURST) {
                                     val first = group.photos.first()
@@ -630,21 +630,22 @@ internal fun SimilaritySheet(
                                     }
                                     if (actions != null) FilledTonalButton(
                                         enabled = group.kind != SimilarityKind.BURST || group.photos.all { it in photos },
-                                        onClick = { actionGroup = group }) { Text("Actions") }
+                                        onClick = { actionGroup = group },
+                                        modifier = Modifier.testTag("comparisonGroupActions:${group.id}")) { Text("Actions") }
                                 }
                                 val burstAvailable = group.kind == SimilarityKind.BURST && burstUngroup != null
                                 if (burstAvailable || onGroup != null) FlowRow(Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (burstAvailable && burstUngroup != null) {
                                         val canReview = burstUngroup.reviewGroup(group)?.let(burstUngroup.canReview) == true
-                                        val selectable = group.photos.any(burstUngroup.canSelect)
+                                        val selectableCount = group.photos.count(burstUngroup.canSelect)
                                         val reason = when {
                                             !foreground -> "Return to Compare to continue."
                                             photoAccess != MediaAccess.FULL -> "Full photo access required."
                                             !originalAccess -> "Original access required."
                                             burstUngroup.physicalRepairBlocked -> "Photo changes are currently blocked."
                                             !canReview -> "Group or access changed; refresh or finish the active operation."
-                                            !selectable -> "No eligible frames. Check local decisions and source status."
+                                            selectableCount == 0 -> "No scanned frames eligible to rename. Check local decisions or rescan."
                                             else -> null
                                         }
                                         Column {
@@ -654,6 +655,9 @@ internal fun SimilaritySheet(
                                                 Text("Ungroup frames")
                                             }
                                             reason?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                                            if (reason == null && selectableCount < group.photos.size)
+                                                Text("$selectableCount of ${group.photos.size} scanned frames eligible",
+                                                    style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
                                     if (onGroup != null) FilledTonalButton(
