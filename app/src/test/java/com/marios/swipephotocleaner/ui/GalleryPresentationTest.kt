@@ -6,6 +6,8 @@ import com.marios.swipephotocleaner.core.SortRange
 import com.marios.swipephotocleaner.core.MediaTypeFilter
 import com.marios.swipephotocleaner.data.DecisionEvent
 import com.marios.swipephotocleaner.data.decisionIdentity
+import com.marios.swipephotocleaner.data.ComparisonCompletion
+import com.marios.swipephotocleaner.data.ComparisonStageEvidence
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.selectionFingerprint
@@ -77,6 +79,16 @@ class GalleryPresentationTest {
         assertEquals("At most 0 eligible in one sorting mode · need 2", groupSortEligibilityLabel(0))
         assertEquals("At most 1 eligible in one sorting mode · need 2", groupSortEligibilityLabel(1))
         assertEquals("Up to 2 eligible in one sorting mode", groupSortEligibilityLabel(2))
+        val expectedLabels = mapOf(
+            ComparisonCompletion.COMPLETE to "Visual (0)",
+            ComparisonCompletion.PARTIAL to "Visual (0) · Incomplete",
+            ComparisonCompletion.FAILED to "Visual · Failed",
+            ComparisonCompletion.NOT_APPLICABLE to "Visual · Not applicable",
+            ComparisonCompletion.NOT_RUN to "Visual · Not scanned")
+        assertEquals(ComparisonCompletion.entries.toSet(), expectedLabels.keys)
+        expectedLabels.forEach { (state, expected) ->
+            assertEquals(expected, comparisonCategoryLabel("Visual", ComparisonStageEvidence(state)))
+        }
         assertEquals(0, maxEligibleGroupMembers(group, listOf(setOf(group[0].copy(name = "edited.jpg")))))
         assertFalse(sortGroupContextLost(null, null))
         assertFalse(sortGroupContextLost(null, "group"))

@@ -386,12 +386,8 @@ internal fun DateRepairScreen(
                             onClick = { showIncompleteReasons = !showIncompleteReasons },
                             modifier = Modifier.testTag("dateRepairIncompleteReasons"))
                     }
-                    if (showIncompleteReasons) {
-                        incompleteReasons.forEach { (reason, count) ->
-                            Text("${countLabel(count)} · $reason", style = MaterialTheme.typography.labelSmall)
-                        }
-                        Text("These findings do not establish an incorrect date or authorize a repair.",
-                            style = MaterialTheme.typography.labelSmall)
+                    LaunchedEffect(showIncompleteReasons, resultsListState) {
+                        if (showIncompleteReasons) resultsListState.scrollToItem(0)
                     }
                 }
                 if (!repairEnabled) Text("Indexed date repair is unavailable with current Android capability.",
@@ -441,6 +437,16 @@ internal fun DateRepairScreen(
                     modifier = Modifier.testTag("dateRepairDeferred"))
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("dateRepairResults"),
                     state = resultsListState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (incomplete > 0 && showIncompleteReasons) item(key = "incomplete-reasons") {
+                        Column(Modifier.fillMaxWidth().testTag("dateRepairReasonBreakdown"),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            incompleteReasons.forEach { (reason, count) ->
+                                Text("${countLabel(count)} · $reason", style = MaterialTheme.typography.labelSmall)
+                            }
+                            Text("These findings do not establish an incorrect date or authorize a repair.",
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                     if (rows.isEmpty()) item {
                         Text(if (unchecked > 0 || incomplete > 0 || unavailable > 0 || !repairEnabled)
                             "No supported corrections found in the checked evidence."

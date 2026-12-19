@@ -102,6 +102,7 @@ EXTRA_SCREEN_IDS = {
     "date-repair-review-light",
     "date-repair-correction-dark",
     "date-repair-empty-light",
+    "date-repair-incomplete-reasons",
     "date-repair-empty-large-light",
     "date-repair-correction-large-light",
     "date-repair-correction-large-dark",
@@ -172,7 +173,7 @@ def test_shard(expected, lane):
 def screen_shard(screen_ids, lane):
     if lane not in LANES:
         raise ValueError(f"Unknown connected lane: {lane}")
-    if len(screen_ids) != 187 or len(set(screen_ids)) != 187 or not EXTRA_SCREEN_IDS <= set(screen_ids):
+    if len(screen_ids) != 188 or len(set(screen_ids)) != 188 or not EXTRA_SCREEN_IDS <= set(screen_ids):
         raise ValueError("Unexpected connected screenshot inventory")
     if lane == "motion":
         return ()  # physical temporal evidence has its own strict recorder oracles

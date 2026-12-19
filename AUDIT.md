@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-19 pre-CI I2 truthful result labels and date reason layout
+
+Pre-CI I2: result category chips now distinguish COMPLETE/PARTIAL counts from FAILED, NOT_APPLICABLE and NOT_RUN, with existing JVM method covering all five completion states. Date Repair expands exact reason counts inside the scrollable results list, retaining the fixed review controls and scrolls to the breakdown on request. Existing native empty-date fixture verifies no original-date evidence, expands/captures/collapses the reason row and still has no selection or approval. Added mandatory capture date-repair-incomplete-reasons, strict 188 identities (106 primary/82 extra). Source changes only; compile/native/visual NOT_RUN.
+
 ## 2026-12-19 pre-CI I1 A/B expression correction
 
 Pre-CI I1: exact v0.1.24→candidate diff exposed the A/B no-overlay Text inserted inside the preceding Text color if/else expression. Restored the complete color argument and placed the additional explanatory Text after the closed call. No change to alignment, map generation or decision authority. Android compile and native rendering NOT_RUN; current local probe kotlinc present, Gradle/ADB absent and git ls-remote exit128 DNS github.com. No CI/release.

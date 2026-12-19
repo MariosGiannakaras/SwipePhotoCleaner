@@ -1217,6 +1217,28 @@ class SimilarityDeviceTest {
                 }
                 assertTrue(input.none { device.hasObject(By.res("dateRepairRow:${it.uri}")) })
                 capture("date-repair-empty-light")
+                // These two plain synthetic JPEGs have no reliable original
+                // date metadata. Expand the reasons without changing the scan
+                // or creating any correction/approval.
+                scenario.onActivity { activity ->
+                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                    assertTrue(requireNotNull(session.scan.result).rows.all {
+                        it.assessment?.reason == com.marios.swipephotocleaner.core.DateRepairReason.NO_RELIABLE_ORIGINAL
+                    })
+                }
+                tap("dateRepairIncompleteReasons", "Why?")
+                findVisibleListNode(device, "dateRepairResults",
+                    By.text("2 · No reliable original date evidence"), "Exact incomplete reason count")
+                node(By.res("dateRepairReasonBreakdown"))
+                capture("date-repair-incomplete-reasons")
+                tap("dateRepairIncompleteReasons", "Hide reasons")
+                node(By.res("dateRepairEmpty").text("No supported corrections found in the checked evidence."))
+                assertFalse(device.hasObject(By.res("dateRepairReasonBreakdown")))
+                scenario.onActivity { activity ->
+                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                    assertTrue(session.selected.isEmpty())
+                    assertNull(session.approval())
+                }
 
                 // Positive native fixture: an actual stale indexed date, with
                 // a correct peer in the same scope. Do not repair in this test.

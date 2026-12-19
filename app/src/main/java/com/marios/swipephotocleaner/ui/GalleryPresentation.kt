@@ -1,6 +1,8 @@
 package com.marios.swipephotocleaner.ui
 
 import com.marios.swipephotocleaner.core.FolderRules
+import com.marios.swipephotocleaner.data.ComparisonCompletion
+import com.marios.swipephotocleaner.data.ComparisonStageEvidence
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.archivedUnresolved
@@ -72,6 +74,16 @@ internal fun sortActionLabel(baseMode: String, progressKeys: Set<String>): Strin
 internal fun maxEligibleGroupMembers(group: Collection<GalleryPhoto>,
     modes: Collection<Set<GalleryPhoto>>): Int =
     modes.maxOfOrNull { allowed -> group.count { it in allowed } } ?: 0
+
+/** A count is evidence of an attempted stage, not of a failed or omitted scan. */
+internal fun comparisonCategoryLabel(label: String, evidence: ComparisonStageEvidence): String =
+    when (evidence.completion) {
+        ComparisonCompletion.COMPLETE -> "$label (${evidence.groups.size})"
+        ComparisonCompletion.PARTIAL -> "$label (${evidence.groups.size}) · Incomplete"
+        ComparisonCompletion.FAILED -> "$label · Failed"
+        ComparisonCompletion.NOT_APPLICABLE -> "$label · Not applicable"
+        ComparisonCompletion.NOT_RUN -> "$label · Not scanned"
+    }
 
 internal fun groupSortEligibilityLabel(maxInMode: Int): String =
     if (maxInMode < 2) "At most $maxInMode eligible in one sorting mode · need 2"

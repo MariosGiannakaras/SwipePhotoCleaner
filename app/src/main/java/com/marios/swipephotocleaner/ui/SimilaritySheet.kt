@@ -392,7 +392,7 @@ internal fun SimilaritySheet(
                         val label = if (category == SimilarityKind.DUPLICATE_FOLDERS) "Exact duplicates" else category.label
                         FilterChip(selected = kind == category, onClick = { chooseKind(category) },
                             modifier = Modifier.testTag("similarityCategory:${category.name}"),
-                            label = { Text(if (evidence.completion == ComparisonCompletion.NOT_RUN) "$label · Not scanned" else "$label (${evidence.groups.size})") })
+                            label = { Text(comparisonCategoryLabel(label, evidence)) })
                     }
                 }
                 val evidence = when (kind) {
