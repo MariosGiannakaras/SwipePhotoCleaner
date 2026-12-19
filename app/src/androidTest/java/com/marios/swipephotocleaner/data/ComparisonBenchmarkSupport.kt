@@ -100,5 +100,55 @@ internal suspend fun verifyCombinedBenchmark(
         previous = actual
         Log.i("SPC_COMPARE_BENCHMARK", "$label ${mode.name} elapsedMs=${SystemClock.elapsedRealtime() - started} exact=${actual.exactScan?.work} image=$work")
     }
+    // Exercise individual requests on existing independent provider fixtures,
+    // rather than adding a second fixture or another JUnit identity.
+    val individual = when (label) {
+        "foreign-photo-video" -> listOf(ComparisonRequest.EXACT)
+        "burst-exact-overlap" -> listOf(ComparisonRequest.BURST)
+        "local-edit-negative" -> listOf(ComparisonRequest.VISUAL, ComparisonRequest.SIMILAR)
+        else -> emptyList()
+    }
+    for (request in individual) {
+        val progress = mutableListOf<ComparisonProgress>()
+        val actual = analyzeComparison(context, scope, ScanCacheMode.FRESH, request) { progress += it }
+        assertSame(scope, actual.snapshot)
+        val requested = mapOf(
+            ComparisonStage.EXACT to (request.exact to actual.exact),
+            ComparisonStage.VISUAL to (request.visual to actual.visual),
+            ComparisonStage.SIMILAR to (request.similar to actual.similar),
+            ComparisonStage.BURST to (request.burst to actual.burst))
+        for ((stage, pair) in requested) {
+            val (enabled, evidence) = pair
+            assertEquals("$request $stage", if (enabled) ComparisonCompletion.COMPLETE
+                else ComparisonCompletion.NOT_RUN, evidence.completion)
+            assertEquals("$request $stage progress", enabled, progress.any { it.stage == stage })
+            if (!enabled) {
+                assertTrue(evidence.groups.isEmpty())
+                assertEquals(0, evidence.skipped)
+            }
+        }
+        assertEquals(ComparisonStage.VERIFYING, progress.last().stage)
+        val verified = if (request == ComparisonRequest.BURST) photoInput.size else media.size
+        assertEquals(verified, progress.last().done)
+        assertEquals(verified, progress.last().total)
+        if (request.exact) {
+            metrics(request.name, SimilarityKind.EXACT, exactGroups(requireNotNull(actual.exactScan)))
+        } else assertNull(actual.exactScan)
+        if (request.visual) {
+            metrics(request.name, SimilarityKind.VISUAL, groups(actual.visual.groups, SimilarityKind.VISUAL))
+            val work = requireNotNull(actual.visualScan).work
+            assertEquals(0, work.originalReads)
+            if (request.similar) {
+                metrics(request.name, SimilarityKind.SIMILAR, groups(actual.similar.groups, SimilarityKind.SIMILAR))
+                assertTrue("Fresh textured similar fixture must exercise inference", work.inferenceCalls > 0)
+            } else {
+                assertEquals(0, work.embeddingDecodes)
+                assertEquals(0, work.inferenceCalls)
+            }
+        } else assertNull(actual.visualScan)
+        if (request.burst) metrics(request.name, SimilarityKind.BURST, groups(actual.burst.groups, SimilarityKind.BURST))
+        Log.i("SPC_COMPARE_BENCHMARK", "$label individual ${request.name} exact=${actual.exactScan?.work} image=${actual.visualScan?.work}")
+        for (photo in media) assertEquals(before.getValue(photo), hashOriginalMedia(resolver, photo))
+    }
     for (photo in media) assertEquals(before.getValue(photo), hashOriginalMedia(resolver, photo))
 }
