@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-19 — approved compact Compare direction
+
+Four compact rows with separate Scan and a single Run all, common time/album scope. Counts only for actually completed or explicitly partial results, no fabricated zeros. Use one compact animated progress treatment, real stage counts, no misleading ETA or multiple redundant indicators. Existing retained screen return is not a promise of survival after Android process death. Results prioritize photos and two readable primary controls; secondary actions wrap and explain actual disabled reasons. Actions becomes a native bottom sheet with scrollable photo list, fixed selection/confirmation, wrapping mutually exclusive decision choices, explicit local-only replacement and pending Review handoff. No duplicate Apply to all button. Maintain accessibility targets, theme, reduced motion and safe eligibility. Mockups are illustrative, not runtime proof.
+
 ## 2026-12-17 — precedence for next-cycle implementation
 
 The newest approved entries below govern the next delta and are indexed by the authoritative C1–C7 handoff in PLAN.md. Earlier Date Repair result-category and Before/After timeline examples, separate Home Compare/Duplicates and Swipe Find similar examples are historical where superseded. Preserve accepted visual/safety contracts, existing natural burst/A/B review, exact actions, current route/state coverage, and fitted photo viewport. No new Swipe size filter. Proposed exact layouts and shared hub label are not a separate owner-selected mockup; validate actual rendered workflows. No UI change or runtime validation was performed in this handoff review.

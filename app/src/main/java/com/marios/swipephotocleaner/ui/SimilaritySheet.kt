@@ -621,32 +621,44 @@ internal fun SimilaritySheet(
                                 }
                                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = { if (group.photos.all { it in availableFor(group) }) comparing = group },
-                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("similarityCompare:${group.id}"),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("similarityCompare:${group.id}"),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                                         Text("Compare A/B")
                                     }
                                     if (actions != null) FilledTonalButton(
                                         enabled = group.kind != SimilarityKind.BURST || group.photos.all { it in photos },
-                                        onClick = { actionGroup = group },
-                                        modifier = Modifier.weight(1f)) { Text("Actions") }
-                                    if (group.kind == SimilarityKind.BURST && burstUngroup != null)
-                                        FilledTonalButton(enabled = foreground && originalAccess &&
-                                            photoAccess == MediaAccess.FULL &&
-                                            burstUngroup.reviewGroup(group)?.let(burstUngroup.canReview) == true &&
-                                            group.photos.any(burstUngroup.canSelect),
-                                            onClick = { ungroupTarget = group },
-                                            modifier = Modifier.testTag("burstUngroupOpen:${group.id}")) {
-                                            Text("Ungroup frames")
+                                        onClick = { actionGroup = group }) { Text("Actions") }
+                                }
+                                val burstAvailable = group.kind == SimilarityKind.BURST && burstUngroup != null
+                                if (burstAvailable || onGroup != null) FlowRow(Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (burstAvailable && burstUngroup != null) {
+                                        val canReview = burstUngroup.reviewGroup(group)?.let(burstUngroup.canReview) == true
+                                        val selectable = group.photos.any(burstUngroup.canSelect)
+                                        val reason = when {
+                                            !foreground -> "Return to Compare to continue."
+                                            photoAccess != MediaAccess.FULL -> "Full photo access required."
+                                            !originalAccess -> "Original access required."
+                                            burstUngroup.physicalRepairBlocked -> "Photo changes are currently blocked."
+                                            !canReview -> "Group or access changed; refresh or finish the active operation."
+                                            !selectable -> "No eligible frames. Check local decisions and source status."
+                                            else -> null
                                         }
+                                        Column {
+                                            FilledTonalButton(enabled = reason == null,
+                                                onClick = { ungroupTarget = group },
+                                                modifier = Modifier.testTag("burstUngroupOpen:${group.id}")) {
+                                                Text("Ungroup frames")
+                                            }
+                                            reason?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                                        }
+                                    }
                                     if (onGroup != null) FilledTonalButton(
                                         enabled = eligibleCount >= 2,
                                         onClick = {
                                             if (verifiedGroup(group) && group.photos.all(isCurrent)) onGroup(group)
                                         },
-                                        modifier = Modifier.weight(1f).testTag("similaritySort:${group.id}"),
-                                        contentPadding = if (group.kind == SimilarityKind.BURST)
-                                            PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                                        else ButtonDefaults.ContentPadding) {
+                                        modifier = Modifier.testTag("similaritySort:${group.id}")) {
                                         Text(if (group.kind == SimilarityKind.BURST) "Sort frames" else "Sort group")
                                     }
                                 }

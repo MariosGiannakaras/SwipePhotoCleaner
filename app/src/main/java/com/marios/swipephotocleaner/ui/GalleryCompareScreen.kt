@@ -1,6 +1,13 @@
 package com.marios.swipephotocleaner.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -264,10 +271,8 @@ internal fun GalleryCompareScreen(
                 val progress = scan.progress
                 Text(progress?.let { "${it.detail} · ${it.done} / ${it.total}" } ?: "Preparing comparison",
                     modifier = Modifier.testTag("similarityProgress"))
-                if (progress != null && progress.total > 0) LinearProgressIndicator(
-                    progress = { (progress.done.toFloat() / progress.total).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth())
-                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                CompareActivityProgress(progress, foreground)
+                Text("Stage progress · counts update as work completes.", style = MaterialTheme.typography.labelSmall)
                 val generation = scan.attemptGeneration
                 CompactScanAction("Cancel scan", Icons.Default.Close,
                     onClick = { scan.cancel(key, generation) }, modifier = Modifier.testTag("similarityCancelScan"))
@@ -327,4 +332,39 @@ internal fun GalleryCompareScreen(
         },
         onDismiss = { showAlbums = false }, aliases = aliases,
         countSuffix = "available items")
+}
+
+/** A moving highlight is activity feedback, never additional completed work.
+ * The semantic progress and filled length remain tied to reported stage counts. */
+@Composable
+private fun CompareActivityProgress(progress: ComparisonProgress?, foreground: Boolean) {
+    val total = progress?.total ?: 0
+    val fraction = if (total > 0) (progress!!.done.toFloat() / total).coerceIn(0f, 1f) else 0f
+    if (total <= 0) {
+        if (foreground) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else LinearProgressIndicator(progress = { 0f }, modifier = Modifier.fillMaxWidth())
+        return
+    }
+    val accent = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.30f)
+    val motion = if (foreground && fraction > 0f) {
+        val transition = rememberInfiniteTransition(label = "compare activity")
+        transition.animateFloat(initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart),
+            label = "compare activity sweep")
+    } else null
+    LinearProgressIndicator(progress = { fraction },
+        modifier = Modifier.fillMaxWidth().drawWithContent {
+            drawContent()
+            val phase = motion?.value ?: return@drawWithContent
+            val completed = size.width * fraction
+            val sweep = (24.dp.toPx()).coerceAtMost(completed)
+            if (sweep > 0f) {
+                val x = phase * (completed + sweep) - sweep
+                clipRect(right = completed) {
+                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, accent, Color.Transparent),
+                        startX = x, endX = x + sweep),
+                        topLeft = Offset(x, 0f), size = Size(sweep, size.height))
+                }
+            }
+        })
 }

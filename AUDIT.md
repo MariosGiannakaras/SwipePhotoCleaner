@@ -1,14 +1,19 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-DATE_REPAIR_ACCEPTANCE: VERIFIED
-BURST_UNGROUP_ACCEPTANCE: VERIFIED
-AUDITED_SOURCE_COMMIT: 6294deffe7d1ec9aaacea2236996c115d0f0322f
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+DATE_REPAIR_ACCEPTANCE: PENDING
+BURST_UNGROUP_ACCEPTANCE: PENDING
+AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-12-19 new compact Compare implementation checkpoint
+
+2026-12-19 user explicitly approved implementation after recording and compact concepts. New cycle from immutable signed v0.1.24/code25 (APK SHA-256 47787dc622e815428395127aa33ffd287ab376110f3fe688b6b0deb1c669c6a8), next candidate provisionally 0.1.25/code26; version/upgrade/viewport/fixture pins still need coordinated change. First checkpoint: ComparisonActions native compact bottom sheet, fixed selection count and confirmation footer, lazy scrollable rows and wrapping choices, one toggle for eligible selection, no duplicate apply action; preserve frozen originals/eligibility and exact local-only callback, busy dismissal guard, receipt and Review navigation. SimilaritySheet separates primary A/B + Actions from secondary Sort/Ungroup, removes forced weighted narrow controls, explains actual Ungroup eligibility checks without guessing an observed cause. GalleryCompareScreen moving highlight stays inside true per-stage filled length, active only while foreground; no fake global percentage or ETA. Mockup review: do not show zero for unrun scans, redundant Apply all, unsupported background guarantees, invented time estimates or four forced narrow choices; use genuine current state, responsive touch targets, theme and accessibility. First source changes committed, compilation/native/visual NOT_RUN, no new CI. Remaining: real individual Exact/Visual/Similar/Burst and Run all with shared prerequisites/cache, retained scope/state invalidation/cancellation and native approval ownership; compact results navigation, all previous recording findings (verify date evidence reasons, album zero counts semantics, alignment copy), test inventory/regressions, release pins, full pre-CI audit, consolidated validation and independent visual/whole-app audit before release. M01–M02 only source/document presence; M03–M12 pending for new cycle. No release or user QA.
+OPEN_BLOCKING_FINDINGS current acceptance entry: incomplete approved scan separation and validation, not a confirmed new media-write defect. Prior release evidence remains historical.
 
 ## 2026-12-19 signed release v0.1.24 — M11/M12 PASS
 

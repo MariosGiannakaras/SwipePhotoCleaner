@@ -73,7 +73,7 @@ internal data class ComparisonActions(
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ComparisonActionDialog(
     photos: List<GalleryPhoto>, actions: ComparisonActions,
@@ -113,82 +113,99 @@ internal fun ComparisonActionDialog(
             onClose = { pickingFolder = false }, aliases = actions.aliases)
         return
     }
-    AlertDialog(onDismissRequest = { if (!busy) onClose() },
-        modifier = Modifier.semantics { testTagsAsResourceId = true },
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (success) "Local decision saved" else "Choose photo decisions")
-                if (!success && replacesExisting)
-                    Text("Replaces existing local decisions. Files are not changed.",
-                        modifier = Modifier.testTag("comparisonReplacement"), style = MaterialTheme.typography.bodySmall)
+    if (success) {
+        AlertDialog(onDismissRequest = onClose,
+            title = { Text("Local decision saved") },
+            text = { Text("${chosen.size} photos updated locally. No files have been changed.") },
+            confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
+            dismissButton = {
+                if (action in listOf("folder", "trash")) TextButton(onClick = {
+                    onClose(); actions.openReview(if (action == "folder") folder else null, action == "trash")
+                }) { Text("Review pending") }
+            })
+        return
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true,
+        confirmValueChange = { !busy || it != SheetValue.Hidden })
+    ModalBottomSheet(onDismissRequest = { if (!busy) onClose() },
+        modifier = Modifier.statusBarsPadding(),
+        scrimColor = OrganizerPhotoSheetScrim,
+        properties = ModalBottomSheetProperties(
+            shouldDismissOnBackPress = !busy,
+            isAppearanceLightStatusBars = !LocalOrganizerDark.current,
+            isAppearanceLightNavigationBars = !LocalOrganizerDark.current),
+        sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics { testTagsAsResourceId = true },
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Choose photo decisions", style = MaterialTheme.typography.titleLarge)
+            Text(if (replacesExisting) "Replaces existing local decisions. Files are not changed."
+                else "Updates local decisions only. Files are not changed.",
+                modifier = if (replacesExisting) Modifier.testTag("comparisonReplacement") else Modifier,
+                style = MaterialTheme.typography.bodySmall)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically) {
+                Text("${chosen.size} selected", style = MaterialTheme.typography.titleSmall)
+                TextButton(enabled = !busy && eligibleUris.isNotEmpty(), onClick = {
+                    selected = if (selected.containsAll(eligibleUris)) emptySet() else eligibleUris
+                }) { Text(if (eligibleUris.isNotEmpty() && selected.containsAll(eligibleUris))
+                    "Deselect all" else "Select eligible") }
             }
-        },
-        text = {
-            if (success) Text("${chosen.size} photos updated locally. No files have been changed.")
-            else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).testTag("comparisonDecisionList"),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item(key = "selection") { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${chosen.size} selected", Modifier.weight(1f))
-                    TextButton(enabled = !busy && eligibleUris.isNotEmpty(), onClick = {
-                        selected = if (selected.containsAll(eligibleUris)) emptySet() else eligibleUris
-                    }) { Text("Select eligible") }
-                } }
-                    items(photos.size, key = { photos[it].uri.toString() }) { index ->
-                        val photo = photos[index]
-                        val uri = photo.uri.toString()
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = uri in selected, enabled = !busy && uri in eligibleUris,
-                                onCheckedChange = { value -> selected = if (value) selected + uri else selected - uri })
-                            GalleryImage(photo.uri, Modifier.size(44.dp), 128, ContentScale.Crop, photo)
-                            Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                Text(photo.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(statuses.getValue(uri), style = MaterialTheme.typography.labelSmall)
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).testTag("comparisonDecisionList"),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(photos.size, key = { photos[it].uri.toString() }) { index ->
+                    val photo = photos[index]
+                    val uri = photo.uri.toString()
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = uri in selected, enabled = !busy && uri in eligibleUris,
+                            onCheckedChange = { value -> selected = if (value) selected + uri else selected - uri })
+                        GalleryImage(photo.uri, Modifier.size(44.dp), 128, ContentScale.Crop, photo)
+                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                            Text(photo.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(statuses.getValue(uri), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                item(key = "action") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        HorizontalDivider()
+                        Text("Decision for selected", style = MaterialTheme.typography.labelMedium)
+                        val choices = listOf("keep" to "Keep", "trash" to "Queue trash",
+                            "folder" to "Queue folder", "defer" to "Defer")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            choices.forEach { (key, label) ->
+                                FilterChip(selected = action == key, enabled = !busy,
+                                    onClick = { action = key; failed = false },
+                                    label = { Text(label) })
                             }
                         }
-                    }
-                item(key = "action") { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val choices = listOf("keep" to "Keep", "trash" to "Queue trash",
-                    "folder" to "Queue folder", "defer" to "Defer")
-                Column {
-                    choices.forEach { (key, label) ->
-                        Row(Modifier.fillMaxWidth().selectable(selected = action == key,
-                            enabled = !busy, role = Role.RadioButton,
-                            onClick = { action = key; failed = false }),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = action == key, enabled = !busy, onClick = null)
-                            Text(label)
+                        if (action == "folder") TextButton(enabled = !busy, onClick = { pickingFolder = true }) {
+                            Text(folder?.let { folderDisplayName(it, actions.aliases) } ?: "Choose destination")
                         }
+                        if (failed || !allChosenEligible) Text(
+                            "Selection or access changed. No decision was saved; refresh your selection.",
+                            color = MaterialTheme.colorScheme.error)
+                        Text("No media changes until you review a queue and approve the system operation.",
+                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (action == "folder") TextButton(enabled = !busy, onClick = { pickingFolder = true }) {
-                    Text(folder?.let { folderDisplayName(it, actions.aliases) } ?: "Choose destination")
-                }
-                if (failed || !allChosenEligible) Text(
-                    "Selection or access changed. No decision was saved; refresh your selection.",
-                    color = MaterialTheme.colorScheme.error)
-                Text("No media changes until you review a queue and approve the system operation.",
-                    style = MaterialTheme.typography.bodySmall)
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                } }
             }
-        },
-        confirmButton = {
-            if (success) TextButton(onClick = onClose) { Text("Done") }
-            else TextButton(enabled = valid && !busy, modifier = Modifier.testTag("confirmComparisonDecision"),
-                onClick = {
-                    busy = true; failed = false
-                    val uris = chosen.map { it.uri.toString() }.toSet()
-                    actions.apply(chosen, action, folder,
-                        originalPending.filterKeys { it in uris },
-                        originalReviews.filter { (uri, event) -> uri in uris && photosByUri[uri]?.let(event::matches) == true }) { saved ->
-                        busy = false; success = saved; failed = !saved
-                    }
-                }) { Text(if (busy) "Saving…" else "Confirm ${chosen.size}") }
-        },
-        dismissButton = {
-            if (success && action in listOf("folder", "trash")) TextButton(onClick = {
-                onClose(); actions.openReview(if (action == "folder") folder else null, action == "trash")
-            }) { Text("Review pending") }
-            else if (!success) TextButton(onClick = onClose, enabled = !busy) { Text("Cancel") }
-        })
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                itemVerticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onClose, enabled = !busy) { Text("Cancel") }
+                Button(enabled = valid && !busy, modifier = Modifier.testTag("confirmComparisonDecision"),
+                    onClick = {
+                        busy = true; failed = false
+                        val uris = chosen.map { it.uri.toString() }.toSet()
+                        actions.apply(chosen, action, folder,
+                            originalPending.filterKeys { it in uris },
+                            originalReviews.filter { (uri, event) -> uri in uris && photosByUri[uri]?.let(event::matches) == true }) { saved ->
+                            busy = false; success = saved; failed = !saved
+                        }
+                    }) { Text(if (busy) "Saving…" else "Confirm ${chosen.size}") }
+            }
+        }
+    }
 }
