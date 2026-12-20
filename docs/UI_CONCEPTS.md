@@ -2,7 +2,7 @@
 
 ## 2026-12-20 — inspected-photo trash shortcut
 
-In Swipe/Sort long-press photo information, use one understated neutral trash icon beside Done (20 dp glyph with 48 dp touch target, accessible Queue for trash description). Record the exact displayed photo locally, close the information sheet and proceed with the deck. No physical deletion before existing pending-trash Review and explicit Android consent. Preserve title and metadata readability, large-font layout, existing external viewer, video and other information-sheet routes. The existing folder-pair queue menu can expose pending trash when nonempty. This is a source checkpoint, not rendered UI approval.
+In Swipe/Sort long-press photo information, use one understated red trash icon at the left of the existing external-viewer action row, away from Done (20 dp glyph with 48 dp touch target, accessible Queue for trash description). Record the exact displayed photo locally, close the information sheet and proceed with the deck. No physical deletion before existing pending-trash Review and explicit Android consent. Preserve title and metadata readability, large-font layout, existing external viewer, video and other information-sheet routes. The existing folder-pair queue menu can expose pending trash when nonempty. This is a source checkpoint, not rendered UI approval.
 
 ## 2026-12-19 — approved compact Compare direction
 

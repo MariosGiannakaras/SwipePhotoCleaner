@@ -512,6 +512,19 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
             context.startActivity(Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA))
         }.onFailure { vm.report("Media management settings are unavailable on this device.") }
     }
+    // Optional special storage access, separate from the scoped photo/video grants.
+    // Always read Android's current state; returning from Settings renews the permission revision.
+    val allFilesGranted = remember(permissionRefresh) {
+        android.os.Environment.isExternalStorageManager()
+    }
+    fun openAllFilesSettings() {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:" + context.packageName)))
+        }.recoverCatching {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        }.onFailure { vm.report("All files access settings are unavailable on this device.") }
+    }
     fun openNotificationSettings() {
         runCatching {
             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -840,6 +853,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                         onGrantPhoto = ::allowPhotoAccess,
                         onGrantVideo = ::allowVideoAccess,
                         onOpenSettings = ::openAppSettings,
+                        allFilesGranted = allFilesGranted,
+                        onManageAllFiles = ::openAllFilesSettings,
                         canManagePending = route != "editor" || !pairSaving,
                         onManagePending = {
                             if (route == "editor") editorGateExit = "metadata"
@@ -1152,6 +1167,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 mediaManagementSupported = mediaManagementSupported,
                                 mediaManagementGranted = mediaManagementGranted,
                                 onManageMedia = ::openMediaManagementSettings,
+                                allFilesGranted = allFilesGranted,
+                                onManageAllFiles = ::openAllFilesSettings,
                                 notificationAvailability = operationNotifications,
                                 onManageNotifications = ::openNotificationSettings,
                                 onRequestOperationNotifications = ::requestOperationNotifications,
@@ -1584,7 +1601,9 @@ internal fun GalleryAccessGate(
     onGrantVideo: () -> Unit,
     onOpenSettings: () -> Unit,
     canManagePending: Boolean,
-    onManagePending: () -> Unit
+    onManagePending: () -> Unit,
+    allFilesGranted: Boolean = false,
+    onManageAllFiles: () -> Unit = {}
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Column(
@@ -1602,6 +1621,11 @@ internal fun GalleryAccessGate(
             Button(onClick = onGrantPhoto) { Text("Grant photo access") }
             OutlinedButton(onClick = onGrantVideo) { Text("Grant video access") }
             OutlinedButton(onClick = onOpenSettings) { Text("Open Android settings") }
+            if (allFilesGranted) {
+                Text("For selected-only gallery access, turn off All files access first.",
+                    style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = onManageAllFiles) { Text("Manage all files access") }
+            }
             TextButton(enabled = canManagePending, onClick = onManagePending) {
                 Text("Manage pending and settings")
             }

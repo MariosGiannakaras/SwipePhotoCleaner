@@ -139,16 +139,17 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = rem
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (isVideo) "Video information" else "Photo information", Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = onClose) { Text("Done") }
+            }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Keep the destructive-looking local action away from Done.
                 if (!isVideo && onQueueTrash != null) {
                     IconButton(onClick = onQueueTrash, modifier = Modifier.size(48.dp)
                         .testTag("photoInfoQueueTrash")) {
                         Icon(Icons.Default.Delete, contentDescription = "Queue for trash",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                            tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
                     }
                 }
-                TextButton(onClick = onClose) { Text("Done") }
-            }
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (isVideo) {
                     Text(photo.durationMs?.let { durationLabel(it) } ?: "Duration unknown",
                         Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium)

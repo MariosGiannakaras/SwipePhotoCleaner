@@ -52,7 +52,7 @@ class ManifestTest(unittest.TestCase):
                 self.check(XML.replace(old, new))
 
     def test_forbidden_permissions_both_element_forms(self):
-        for permission in guard.FORBIDDEN:
+        for permission in guard.FORBIDDEN | {guard.ALL_FILES}:
             for tag in ("uses-permission", "uses-permission-sdk-23"):
                 with self.subTest(permission=permission, tag=tag), self.assertRaisesRegex(ValueError, permission):
                     self.check(XML.replace("<application ", f'<{tag} android:name="{permission}"/>\n<application '))
@@ -93,6 +93,29 @@ class ManifestTest(unittest.TestCase):
                 self.check(bad, "22", "0.1.21")
             self.check(bad.replace("<application ", '<application android:debuggable="true" '),
                        "22", "0.1.21", debug=True)
+
+    def test_all_files_special_permission_versioned_contract(self):
+        manifest = XML.replace('versionCode="5"', 'versionCode="26"').replace(
+            'versionName="0.1.4"', 'versionName="0.1.25"').replace(
+            'android:allowBackup="false"', 'android:allowBackup="false" '
+            'android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules"')
+        owner = f'<uses-permission android:name="{guard.OWNER_METADATA}"/>'
+        baseline = manifest.replace("<application ", owner + "\n <application ")
+        self.check(baseline, "26", "0.1.25")
+        access = f'<uses-permission android:name="{guard.ALL_FILES}"/>'
+        with self.assertRaisesRegex(ValueError, guard.ALL_FILES):
+            self.check(baseline.replace("<application ", access + "\n <application "), "26", "0.1.25")
+        candidate = baseline.replace('versionCode="26"', 'versionCode="27"').replace(
+            'versionName="0.1.25"', 'versionName="0.1.26"')
+        allowed = candidate.replace("<application ", access + "\n <application ")
+        self.assertIn(guard.ALL_FILES, self.check(allowed, "27", "0.1.26"))
+        for bad in (candidate, allowed.replace(access, access + access),
+                    allowed.replace(access, access.replace("uses-permission", "uses-permission-sdk-23")),
+                    allowed.replace(access, access.replace("/>", ' android:maxSdkVersion="35"/>'))):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "all-files"):
+                self.check(bad, "27", "0.1.26")
+        with self.assertRaisesRegex(ValueError, "android.permission.INTERNET"):
+            self.check(allowed.replace("<application ", '<uses-permission android:name="android.permission.INTERNET"/>\n<application '), "27", "0.1.26")
 
     def test_candidate_backup_flags_and_all_domain_exclusions(self):
         manifest = XML.replace('versionCode="5"', 'versionCode="6"').replace(
@@ -378,6 +401,14 @@ class ManifestTest(unittest.TestCase):
                            if node.get(guard.ANDROID + "name") == permission]
                 self.assertEqual(len(matches), 1)
                 self.assertEqual(matches[0].get(guard.TOOLS + "node"), "remove")
+        all_files = [node for node in source.findall("uses-permission")
+                     if node.get(guard.ANDROID + "name") == guard.ALL_FILES]
+        self.assertEqual(len(all_files), 1)
+        self.assertEqual(all_files[0].attrib, {guard.ANDROID + "name": guard.ALL_FILES})
+        sdk23 = [node for node in source.findall("uses-permission-sdk-23")
+                 if node.get(guard.ANDROID + "name") == guard.ALL_FILES]
+        self.assertEqual(len(sdk23), 1)
+        self.assertEqual(sdk23[0].get(guard.TOOLS + "node"), "remove")
 
 
 if __name__ == "__main__":

@@ -11,7 +11,9 @@ import xml.etree.ElementTree as ET
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 TOOLS = "{http://schemas.android.com/tools}"
 APP_ID = "com.marios.swipephotocleaner"
-FORBIDDEN = {"android.permission.INTERNET", "android.permission.MANAGE_EXTERNAL_STORAGE"}
+FORBIDDEN = {"android.permission.INTERNET"}
+ALL_FILES = "android.permission.MANAGE_EXTERNAL_STORAGE"
+ALL_FILES_FIRST_CODE = 27
 OWNER_METADATA = "com.android.providers.media.permission.ACCESS_MEDIA_OWNER_PACKAGE_NAME"
 FIXTURE_AUTHORITY = APP_ID + ".m06fixture"
 CONSENT_PROBE = APP_ID + ".testsupport.ConsentProbeActivity"
@@ -63,8 +65,16 @@ def inspect(xml: str, code: str, name: str, debug: bool,
             permissions.append(permission)
     print("MANIFEST_PERMISSIONS " + ",".join(sorted(set(permissions))))
     forbidden = FORBIDDEN.intersection(permissions)
+    if int(code) < ALL_FILES_FIRST_CODE and ALL_FILES in permissions:
+        forbidden.add(ALL_FILES)
     if forbidden:
         raise ValueError("Forbidden permission(s) in actual manifest: " + ", ".join(sorted(forbidden)))
+    if int(code) >= ALL_FILES_FIRST_CODE:
+        all_files_nodes = [node for node in root if node.tag.startswith("uses-permission")
+                           and node.get(ANDROID + "name") == ALL_FILES]
+        if len(all_files_nodes) != 1 or all_files_nodes[0].tag != "uses-permission" or \
+                all_files_nodes[0].attrib != {ANDROID + "name": ALL_FILES}:
+            raise ValueError("Expected one ordinary all-files special permission declaration")
     if "android.permission.READ_MEDIA_IMAGES" not in permissions:
         raise ValueError("Required gallery image permission missing")
     if int(code) >= 22:
@@ -215,7 +225,7 @@ def print_merger_provenance(path: Path) -> None:
     # Include the entry and its source/removal lines, not the enormous report.
     indexes = set()
     for i, line in enumerate(lines):
-        if any(permission in line for permission in FORBIDDEN):
+        if any(permission in line for permission in FORBIDDEN | {ALL_FILES}):
             indexes.update(range(max(0, i - 1), min(len(lines), i + 8)))
     if not indexes:
         print("MANIFEST_MERGER_FORBIDDEN_NO_RECORD")

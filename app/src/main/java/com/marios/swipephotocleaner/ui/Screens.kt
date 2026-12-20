@@ -885,7 +885,9 @@ internal fun SettingsScreen(
     onImportConfiguration: (OrganizerConfig, (ConfigImportCompletion?) -> Unit) -> Unit = { _, done -> done(null) },
     mediaManagementSupported: Boolean = false,
     mediaManagementGranted: Boolean = false,
-    onManageMedia: () -> Unit = {}
+    onManageMedia: () -> Unit = {},
+    allFilesGranted: Boolean = false,
+    onManageAllFiles: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val installedVersion = remember(context.applicationContext) {
@@ -981,6 +983,14 @@ internal fun SettingsScreen(
                         Text("Optional access to reduce repeated Android confirmations. Review and confirm your selection in the app first. Files go to system trash, never permanent deletion.",
                             style = MaterialTheme.typography.bodySmall)
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    permissionHeader("All files access",
+                        if (allFilesGranted) "Manage all files access" else "Allow all files access",
+                        onManageAllFiles, Modifier.testTag("manageAllFilesSettings"))
+                    Text(if (allFilesGranted) "Allowed in Android settings" else "Not allowed",
+                        Modifier.testTag("manageAllFilesState"), style = MaterialTheme.typography.bodyMedium)
+                    Text("Optional. May allow moving shared media from folders owned by other apps, such as WhatsApp. Review and confirm moves as usual. This grant is broader than photo access; turn it off to use selected-only gallery access.",
+                        style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     permissionHeader("Operation notifications", "Manage notifications", onManageNotifications)
                     Text(notificationAvailability.label, Modifier.testTag("operationNotificationState"),

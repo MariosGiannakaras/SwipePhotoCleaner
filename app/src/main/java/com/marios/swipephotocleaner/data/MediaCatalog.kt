@@ -48,6 +48,11 @@ fun mediaReadAccess(context: Context, kind: MediaKind): MediaAccess {
     }
     return when {
         granted(permission) -> MediaAccess.FULL
+        // A manager grant can make MediaStore ignore the selected-photo subset.
+        // Do not expose a broader gallery when the user has not granted full
+        // access to this media kind. Disabling the optional grant restores the
+        // ordinary selected-only behavior.
+        android.os.Environment.isExternalStorageManager() -> MediaAccess.DENIED
         Build.VERSION.SDK_INT >= 34 &&
             granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> MediaAccess.LIMITED
         else -> MediaAccess.DENIED
@@ -126,6 +131,10 @@ class MediaCatalog(private val context: Context,
     private suspend fun load(kind: MediaKind): List<GalleryPhoto> = withContext(Dispatchers.IO) {
         val scanContext = currentCoroutineContext()
         scanContext.ensureActive()
+        check(!android.os.Environment.isExternalStorageManager() ||
+            mediaReadAccess(context, kind) == MediaAccess.FULL) {
+            "Turn off All files access to use selected-only gallery access."
+        }
         val result = mutableListOf<GalleryPhoto>()
         val seenUris = HashSet<Uri>()
         val versions = volumesFor().associateWith(versionFor)
