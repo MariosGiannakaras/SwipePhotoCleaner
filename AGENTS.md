@@ -1,5 +1,7 @@
 # Working in SwipePhotoCleaner
 
+**2026-12-20 — active inspected-photo trash shortcut / foreign shared-media move investigation:** Latest approved scope is the newest PLAN.md, docs/UI_CONCEPTS.md and STATUS.md entry. Published v0.1.25/code26 is the immutable baseline. Broad storage access is an investigation candidate only; preserve the current scoped permission contract until a supported optional grant path is justified, then reconcile security and native evidence before release. Earlier completed cycles are historical. All existing media safety, batching, audit and signing gates remain in force.
+
 **2026-12-19 — active compact Compare cycle:** User approved implementation of compact separate Compare functions plus Run all, animated honest progress, improved Actions sheet and related verified recording findings. Follow newest PLAN.md, UI_CONCEPTS.md and STATUS.md. Signed v0.1.24/code25 remains immutable baseline. Start fresh milestones and all current gates; no routine CI or release before complete implementation/preflight and exact independent audit.
 
 **2026-12-19 — current handoff:** The approved combined C1–C7 cycle is complete: signed v0.1.24/code25 published, 12/12, Phase 4/4 PASS. Use its actual signed asset as the immutable baseline for any future approved cycle. No unfinished approved task; do not reopen or redispatch this release without new authorized scope or a substantiated regression. All established engineering, safety, evidence and release gates below remain binding; older handoffs are historical.

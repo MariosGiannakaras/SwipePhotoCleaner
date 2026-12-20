@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -69,10 +70,11 @@ internal class PhotoInfoSession {
     var video by mutableStateOf(VideoPreviewSession())
 }
 
-/** Read-only details for the exact visible media record; no write access. */
+/** Read-only media details; an optional route-owned action records a local trash decision only. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = remember(photo) { PhotoInfoSession() }, onClose: () -> Unit) {
+internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = remember(photo) { PhotoInfoSession() },
+    onQueueTrash: (() -> Unit)? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val isVideo = photo.kind == MediaKind.VIDEO
     var playVideo by session::playVideo
@@ -137,6 +139,13 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = rem
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (isVideo) "Video information" else "Photo information", Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge)
+                if (!isVideo && onQueueTrash != null) {
+                    IconButton(onClick = onQueueTrash, modifier = Modifier.size(48.dp)
+                        .testTag("photoInfoQueueTrash")) {
+                        Icon(Icons.Default.Delete, contentDescription = "Queue for trash",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    }
+                }
                 TextButton(onClick = onClose) { Text("Done") }
             }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

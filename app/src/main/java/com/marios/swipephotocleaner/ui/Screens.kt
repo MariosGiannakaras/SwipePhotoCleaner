@@ -1605,6 +1605,12 @@ internal fun SortDeckScreen(
                         }, leadingIcon = { CompactMenuIcon(if (path == null) Icons.Default.Delete else Icons.Default.Folder) },
                             onClick = { showQueues = false; onReview(path, pendingTrash) })
                     }
+                    if (!pendingTrash) {
+                        val trashCount = pending.count { it.target == "trash" && !it.archivedUnresolved }
+                        if (trashCount > 0) CompactMenuItem(text = { Text("Pending trash ($trashCount)") },
+                            leadingIcon = { CompactMenuIcon(Icons.Default.Delete) },
+                            onClick = { showQueues = false; onReview(null, true) })
+                    }
                 }
             }
         }
@@ -2132,7 +2138,35 @@ internal fun SortDeckScreen(
         VideoPlaybackDialog(video, videoSession) { playingVideo = null }
     }
     infoPhoto?.takeIf { previewReady && it == current && viewModel.isGalleryPhotoCurrent(it, permissionRevision) }?.let { photo ->
-        PhotoInfoSheet(photo, infoSession, onClose = { infoPhoto = null })
+        PhotoInfoSheet(photo, infoSession,
+            onQueueTrash = if (photo.kind != MediaKind.VIDEO && canNavigateDeck && retiringPhoto == null) {
+                {
+                    if (!localCommitting && !viewModel.repairUiBusy && infoPhoto == photo &&
+                        current == photo && viewModel.isGalleryPhotoCurrent(photo, permissionRevision)) {
+                        val uri = photo.uri.toString()
+                        // Unlike a directional burst swipe, this action classifies only the
+                        // inspected record. Recompute its successor without skipping burst siblings.
+                        val nextPhoto = options.drop(options.indexOf(photo) + 1)
+                            .firstOrNull { it !in foldedMembers || it in currentBurst }
+                        val nextCursor = nextPhoto?.sortKey(scope.order) ?: SortCursor.END
+                        localCommitting = true
+                        decisionCommit = true
+                        infoPhoto = null
+                        localQueued = localQueued + uri
+                        anchor = nextCursor
+                        viewModel.localAction(photo, "trash", null, permissionRevision, modeKey,
+                            com.marios.swipephotocleaner.data.SortProgress(modeKey, nextCursor.captureMs,
+                                nextCursor.id, nextCursor.volume), scope.order) { saved ->
+                            if (!saved) {
+                                localQueued = localQueued - uri
+                                anchor = photo.sortKey(scope.order)
+                            } else if (nextCursor == SortCursor.END) onPreserveTerminal(modeKey)
+                            decisionCommit = false
+                            localCommitting = false
+                        }
+                    }
+                }
+            } else null, onClose = { infoPhoto = null })
     }
 }
 

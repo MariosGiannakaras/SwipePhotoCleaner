@@ -1,14 +1,18 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-DATE_REPAIR_ACCEPTANCE: VERIFIED
-BURST_UNGROUP_ACCEPTANCE: VERIFIED
-AUDITED_SOURCE_COMMIT: ed0967b0ea5804f108cb2866249e45db91881f36
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+DATE_REPAIR_ACCEPTANCE: PENDING
+BURST_UNGROUP_ACCEPTANCE: PENDING
+AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-12-20 — new owner request, pre-CI audit open
+
+Observed: a batch of foreign shared Android/media photos rejected by Android on a move to public Pictures with an ownership-change error. AOSP MediaProvider isUpdateAllowedForOwnedPath has a manager-access exception; see https://android.googlesource.com/platform/packages/providers/MediaProvider/ and https://developer.android.com/training/data-storage/manage-all-files. Existing MANAGE_MEDIA does not establish that the manager exception applies. Verify exact provider behavior under a least-privilege/optional grant, including denial/revocation and safe failure, before treating the finding as resolved. Do not copy-delete or infer supported execution from source alone. New inspected-photo local trash shortcut must verify exact photo identity, single vs folded burst membership, atomic cursor, Undo, review consent, no physical mutation, route isolation and actual compact native visuals. All new-cycle execution evidence is NOT_RUN; previous release evidence below is historical.
 
 ## 2026-12-20 signed release #30 final verification
 

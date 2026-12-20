@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-20 — inspected-photo trash shortcut
+
+In Swipe/Sort long-press photo information, use one understated neutral trash icon beside Done (20 dp glyph with 48 dp touch target, accessible Queue for trash description). Record the exact displayed photo locally, close the information sheet and proceed with the deck. No physical deletion before existing pending-trash Review and explicit Android consent. Preserve title and metadata readability, large-font layout, existing external viewer, video and other information-sheet routes. The existing folder-pair queue menu can expose pending trash when nonempty. This is a source checkpoint, not rendered UI approval.
+
 ## 2026-12-19 — approved compact Compare direction
 
 Four compact rows with separate Scan and a single Run all, common time/album scope. Counts only for actually completed or explicitly partial results, no fabricated zeros. Use one compact animated progress treatment, real stage counts, no misleading ETA or multiple redundant indicators. Existing retained screen return is not a promise of survival after Android process death. Results prioritize photos and two readable primary controls; secondary actions wrap and explain actual disabled reasons. Actions becomes a native bottom sheet with scrollable photo list, fixed selection/confirmation, wrapping mutually exclusive decision choices, explicit local-only replacement and pending Review handoff. No duplicate Apply to all button. Maintain accessibility targets, theme, reduced motion and safe eligibility. Mockups are illustrative, not runtime proof.
