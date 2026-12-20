@@ -31,6 +31,7 @@ import com.marios.swipephotocleaner.MainActivity
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.core.SortScope
+import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.ui.OrganizerViewModel
 import com.marios.swipephotocleaner.ui.Appearance
 import com.marios.swipephotocleaner.ui.AppearancePreferences
@@ -749,7 +750,7 @@ class MediaStoreDeviceTest {
             assertEquals(prefs.getLong("${key}_size", -1), actual.size)
             assertEquals(prefs.getString("${key}_sha", null), hash(uri))
             val current = decision(uri)
-            assertEquals(prefs.getLong("${key}_added", -1), current.sourceAddedGeneration)
+            assertEquals(prefs.getLong("${key}_added", -1), requireNotNull(current.sourceAddedGeneration))
             assertEquals(prefs.getString("${key}_version", null), current.sourceVersion)
         }
         suspend fun refuse(row: PendingDecision) {

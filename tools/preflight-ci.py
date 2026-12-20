@@ -20,7 +20,7 @@ TOOLS = ROOT / "tools"
 HOST = (
     "test-android-sdk-install.py", "test-summarize-ci-evidence.py",
     "test-prepare-robolectric-sdk.py", "test-prepare-d24-runtime.py", "test-prepare-unit-test-runtime.py", "test-connected-test-plan.py",
-    "test-audit-gate.py", "test-live-consent-harness.py",
+    "test-audit-gate.py", "test-live-consent-harness.py", "test-owned-path-harness.py",
     "test-force-stop-harness.py", "test-release-manifest.py",
     "test-release-signer.py", "test-release-upgrade.py",
     "test-d24-owned-trace.py", "test-d24-instrumentation.py",
