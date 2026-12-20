@@ -27,7 +27,7 @@ SwipePhotoCleaner separates deciding what to do with media from actually changin
 - **Review and batch actions** — group by destination or Trash, preview queued media, select items, change their destination or remove them from the queue.
 - **Media preview** — browse pending items as an album; pinch or double-tap to zoom photos, and play videos on demand.
 - **Folder exclusions** — exclude folders and their descendants from the sorting gallery while keeping them selectable as destinations.
-- **Unified Compare** — one shared scoped scan for exact photo/video duplicates, visual duplicates, similar shots and burst shots. Exact duplicates support file/folder views and folder priority; visual similarity and A/B image comparison are photo-only. Compare photos with synchronized zoom, hold-to-view B and reference cycling. No automatic deletion.
+- **Unified Compare** — separate scoped scans for exact photo/video duplicates, visual duplicates, similar shots and burst shots, or Run all with shared prerequisites. Distinguishes unscanned, incomplete and completed results, with cancellable stage progress and compact local decision Actions. Exact duplicates support file/folder views and folder priority; visual similarity and A/B image comparison are photo-only. Compare photos with synchronized zoom, hold-to-view B and reference cycling. No automatic deletion.
 - **Storage overview** — primary device capacity and accessible photo/video counts and sizes, including limited-access indications and an estimated screenshot subset within Photos.
 - **Refined sorting and recovery** — persistent source/time/media-type (Photos, Videos, All) filters, photo information, zoom, group review, range selection, batch progress/results and conservative interruption recovery.
 - **Date Repair** — a correction-only list with expandable date evidence, selected review and verified indexed-date corrections for eligible JPEG photos without changing original bytes. Shared metadata distinguishes indexed and import dates.
@@ -47,7 +47,7 @@ SwipePhotoCleaner separates deciding what to do with media from actually changin
 
 ## Current release
 
-[v0.1.24 (versionCode 25)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.24) is the published signed release. Integrated validation, visual review, independent audit, actual selected Date Repair/Burst acceptance and signed in-place upgrade from v0.1.23 passed. The organizer schema 19 → 20 migration preserves recovery authority without fabricating historical receipts. See STATUS.md and AUDIT.md for evidence and limitations.
+[v0.1.25 (versionCode 26)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.25) is the published signed release. Integrated validation (218 JVM, 74 regular Android tests), 328 visual captures, independent audit, actual selected Date Repair/Burst acceptance and signed in-place upgrade from v0.1.24 passed. The organizer retains schema 20, including repair history and recovery authority. See STATUS.md and AUDIT.md for evidence and limitations.
 
 ## Download and install
 
