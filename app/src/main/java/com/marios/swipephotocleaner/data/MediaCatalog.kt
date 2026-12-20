@@ -38,6 +38,14 @@ data class GalleryPhoto(
 
 enum class MediaAccess { FULL, LIMITED, DENIED }
 
+/** A broad manager grant must never be treated as a selected-photo scope. */
+internal fun scopedMediaAccess(full: Boolean, selected: Boolean, manager: Boolean): MediaAccess = when {
+    full -> MediaAccess.FULL
+    manager -> MediaAccess.DENIED
+    selected -> MediaAccess.LIMITED
+    else -> MediaAccess.DENIED
+}
+
 fun mediaReadAccess(context: Context, kind: MediaKind): MediaAccess {
     fun granted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -46,17 +54,11 @@ fun mediaReadAccess(context: Context, kind: MediaKind): MediaAccess {
         kind == MediaKind.VIDEO -> Manifest.permission.READ_MEDIA_VIDEO
         else -> Manifest.permission.READ_MEDIA_IMAGES
     }
-    return when {
-        granted(permission) -> MediaAccess.FULL
-        // A manager grant can make MediaStore ignore the selected-photo subset.
-        // Do not expose a broader gallery when the user has not granted full
-        // access to this media kind. Disabling the optional grant restores the
-        // ordinary selected-only behavior.
-        android.os.Environment.isExternalStorageManager() -> MediaAccess.DENIED
-        Build.VERSION.SDK_INT >= 34 &&
-            granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> MediaAccess.LIMITED
-        else -> MediaAccess.DENIED
-    }
+    return scopedMediaAccess(
+        full = granted(permission),
+        selected = Build.VERSION.SDK_INT >= 34 && granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED),
+        manager = android.os.Environment.isExternalStorageManager()
+    )
 }
 
 /** Only canonical per-volume MediaStore image/video row URIs are actionable. */

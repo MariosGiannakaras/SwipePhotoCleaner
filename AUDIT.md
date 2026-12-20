@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-20 — bounded policy and folded-deck source checks
+
+Extracted scoped permission truth table and exact inspected-card successor; defined all eight grant combinations and folded/ordinary/terminal identity regressions in existing JVM test methods. AOSP MediaProvider.java lines 4809–4821 confirms fixture package is allowed to insert its own Android/media directory; actual provider behavior still NOT_RUN. Need exact-source preflight and native evidence (including actual AppOp grant/revoke behavior); no waiver. Local tool check: Gradle/adb absent, git ls-remote exit128 DNS; no local full checkout. No host/unit/compile/native/visual PASS inferred.
+
 ## 2026-12-20 — ownership refusal/recovery and inspected-photo native regression definitions
 
 Exact AOSP source movement guard rejects before Os.rename (MediaProvider.java lines 8735–8774); manager exception at 8930–8943. Candidate keeps its existing consent and verified journaled MediaStore update. Error mapping is limited to the specific IllegalArgumentException ownership message, not generic failures. Reconciliation must prove unchanged original bytes and row identity before releasing a failed move. Native test uses separate fixture UID and Android/media owned path with actual consent, grant off/on/revoked, exact source and peer checks and no real personal media. Scoped manager guard now applies to direct move/recovery reads and before publication of a catalog snapshot; local shortcut rechecks pair eligibility. Native information test uses resource-id semantics, actual target geometry and persisted queue/Undo with original hashes. Need actual runtime and visual execution; no PASS, no release. Source-reviewed against unchanged provider mutation, existing mode and Room transaction owners, but full pre-CI audit still pending.

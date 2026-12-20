@@ -221,6 +221,17 @@ class MediaCatalogRobolectricTest {
     }
 
     @Test fun emptyButAccessibleGalleryIsNotAnError() = runBlocking {
+        // All combinations of broad and scoped permission states: neither
+        // a manager grant nor selected-only access alone grants full access.
+        for (full in listOf(false, true)) for (selected in listOf(false, true))
+            for (manager in listOf(false, true)) {
+                val expected = when {
+                    full -> MediaAccess.FULL
+                    selected && !manager -> MediaAccess.LIMITED
+                    else -> MediaAccess.DENIED
+                }
+                assertEquals(expected, scopedMediaAccess(full, selected, manager))
+            }
         provider.photos = emptyList()
         assertTrue(catalog(RuntimeEnvironment.getApplication()).loadPhotos().isEmpty())
     }

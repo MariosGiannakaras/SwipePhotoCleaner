@@ -29,6 +29,14 @@ class GroupedPhotosRobolectricTest {
         val deck = burstDeckMembers(filtered, groups)
         assertEquals(filtered.first(), deck.keys.single())
         assertEquals(filtered.dropLast(1), deck.values.single())
+        val folded = deck.values.flatten().toSet() - deck.keys
+        assertEquals(filtered[1], nextAfterInspectedPhoto(filtered, folded, deck.values.single(), filtered.first()))
+        assertEquals(single, nextAfterInspectedPhoto(listOf(frames.last(), single), emptySet(), emptyList(), frames.last()))
+        assertNull(nextAfterInspectedPhoto(listOf(single), emptySet(), emptyList(), single))
+        // An unrelated folded frame must not displace its own representative.
+        assertEquals(single, nextAfterInspectedPhoto(listOf(unrelated, frames[1], single),
+            setOf(frames[1]), emptyList(), unrelated))
+        assertTrue(runCatching { nextAfterInspectedPhoto(filtered, folded, deck.values.single(), unrelated) }.isFailure)
         assertEquals(emptyMap<GalleryPhoto, List<GalleryPhoto>>(), burstDeckMembers(listOf(frames.last(), single), groups))
         assertTrue(burstGroups(frames + photo(105, frames.first().name)).isEmpty())
 

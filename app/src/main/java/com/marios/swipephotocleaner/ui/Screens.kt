@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.ui
 import com.marios.swipephotocleaner.data.operationLocked
 import com.marios.swipephotocleaner.data.burstGroups
 import com.marios.swipephotocleaner.data.burstDeckMembers
+import com.marios.swipephotocleaner.data.nextAfterInspectedPhoto
 import com.marios.swipephotocleaner.core.SimilarityKind
 import com.marios.swipephotocleaner.data.archivedUnresolved
 import android.net.Uri
@@ -2156,24 +2157,25 @@ internal fun SortDeckScreen(
                         val uri = photo.uri.toString()
                         // Unlike a directional burst swipe, this action classifies only the
                         // inspected record. Recompute its successor without skipping burst siblings.
-                        val nextPhoto = options.drop(options.indexOf(photo) + 1)
-                            .firstOrNull { it !in foldedMembers || it in currentBurst }
-                        val nextCursor = nextPhoto?.sortKey(scope.order) ?: SortCursor.END
-                        localCommitting = true
-                        decisionCommit = true
-                        infoPhoto = null
-                        localQueued = localQueued + uri
-                        anchor = nextCursor
-                        viewModel.localAction(photo, "trash", null, permissionRevision, modeKey,
-                            com.marios.swipephotocleaner.data.SortProgress(modeKey, nextCursor.captureMs,
-                                nextCursor.id, nextCursor.volume), scope.order) { saved ->
-                            if (!saved) {
-                                localQueued = localQueued - uri
-                                anchor = photo.sortKey(scope.order)
-                            } else if (nextCursor == SortCursor.END) onPreserveTerminal(modeKey)
-                            decisionCommit = false
-                            localCommitting = false
-                        }
+                        if (photo in options) {
+                            val nextPhoto = nextAfterInspectedPhoto(options, foldedMembers, currentBurst, photo)
+                            val nextCursor = nextPhoto?.sortKey(scope.order) ?: SortCursor.END
+                            localCommitting = true
+                            decisionCommit = true
+                            infoPhoto = null
+                            localQueued = localQueued + uri
+                            anchor = nextCursor
+                            viewModel.localAction(photo, "trash", null, permissionRevision, modeKey,
+                                com.marios.swipephotocleaner.data.SortProgress(modeKey, nextCursor.captureMs,
+                                    nextCursor.id, nextCursor.volume), scope.order) { saved ->
+                                if (!saved) {
+                                    localQueued = localQueued - uri
+                                    anchor = photo.sortKey(scope.order)
+                                } else if (nextCursor == SortCursor.END) onPreserveTerminal(modeKey)
+                                decisionCommit = false
+                                localCommitting = false
+                            }
+                        } else viewModel.report("Gallery access or photo information changed. Review the photo again.")
                     }
                 }
             } else null, onClose = { infoPhoto = null })
