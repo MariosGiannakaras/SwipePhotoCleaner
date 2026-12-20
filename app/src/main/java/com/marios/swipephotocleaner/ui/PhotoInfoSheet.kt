@@ -129,7 +129,7 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = rem
     // Reserve the status-bar region above the sheet. Its own window uses
     // contrast appropriate to the dimmed theme chrome behind it.
     ModalBottomSheet(onDismissRequest = onClose,
-        modifier = Modifier.statusBarsPadding(),
+        modifier = Modifier.statusBarsPadding().semantics { testTagsAsResourceId = true },
         scrimColor = OrganizerPhotoSheetScrim,
         properties = ModalBottomSheetProperties(
             isAppearanceLightStatusBars = !LocalOrganizerDark.current,

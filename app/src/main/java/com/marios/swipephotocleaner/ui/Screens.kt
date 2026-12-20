@@ -2151,7 +2151,7 @@ internal fun SortDeckScreen(
         PhotoInfoSheet(photo, infoSession,
             onQueueTrash = if (photo.kind != MediaKind.VIDEO && canNavigateDeck && retiringPhoto == null) {
                 {
-                    if (!localCommitting && !viewModel.repairUiBusy && infoPhoto == photo &&
+                    if (canNavigateDeck && !localCommitting && !viewModel.repairUiBusy && infoPhoto == photo &&
                         current == photo && viewModel.isGalleryPhotoCurrent(photo, permissionRevision)) {
                         val uri = photo.uri.toString()
                         // Unlike a directional burst swipe, this action classifies only the

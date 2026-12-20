@@ -64,6 +64,10 @@ class MediaOperations(
 
     private fun read(uri: Uri): Current? {
         val kind = mediaKindForUri(uri) ?: return null
+        // Optional manager access must not silently expand the scoped media
+        // permission during recovery or other direct row reads.
+        if (android.os.Environment.isExternalStorageManager() &&
+            mediaReadAccess(context, kind) != MediaAccess.FULL) return null
         val expectedId = uri.lastPathSegment?.toLongOrNull() ?: return null
         val volume = uri.pathSegments.first()
         val columns = arrayOf(
@@ -396,7 +400,14 @@ class MediaOperations(
                     // Preserve durable in_flight state for later reconciliation.
                     throw cancelled
                 } catch (failure: Exception) {
-                    lastError = failure.message ?: "One or more photos could not be verified."
+                    val reason = failure.message
+                    lastError = if (!trash && failure is IllegalArgumentException &&
+                        reason?.startsWith("Changing ownership from ") == true) {
+                        if (android.os.Environment.isExternalStorageManager())
+                            "Android still blocks this ownership change with All files access. The item remains pending."
+                        else
+                            "Android blocked this ownership change. Enable All files access in Settings, refresh and reconfirm the move."
+                    } else reason ?: "One or more photos could not be verified."
                     val current = dao.pendingFor(entry.photoUri)
                     val failed = current?.copy(
                         operationState = if (current.operationLocked) current.operationState else "failed",

@@ -704,6 +704,109 @@ class MediaStoreDeviceTest {
                 1, cleaned.getInt("deleted"))
         }
         verifySpecialMediaWriteConsent(fixture)
+        verifyForeignOwnedPathMove(fixture)
+    }
+
+    /** Exercise the precise Android/media ownership boundary from the field
+     * report. Disposable emulator only; actual provider results and a separate
+     * fixture UID, never real WhatsApp media or a fabricated consent result. */
+    private suspend fun verifyForeignOwnedPathMove(fixture: Uri) {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val packageName = context.packageName
+        val ownedFolder = "Android/media/${fixture.authority}/SPCForeignMove/"
+        val rows = mutableListOf<Uri>()
+        fun createOwned(): Uri {
+            val result = requireNotNull(resolver.call(fixture, "createOwnedPath", null, null))
+            return Uri.parse(requireNotNull(result.getString("uri"))).also { rows.add(it) }
+        }
+        suspend fun manager(value: String, expected: Boolean) {
+            val output = device.executeShellCommand(
+                "cmd appops set $packageName MANAGE_EXTERNAL_STORAGE $value").trim()
+            assertTrue("Cannot change disposable all-files AppOp: $output", output.isEmpty())
+            kotlinx.coroutines.withTimeout(10_000) {
+                while (android.os.Environment.isExternalStorageManager() != expected)
+                    kotlinx.coroutines.delay(50)
+            }
+        }
+        suspend fun approvedMove(operations: MediaOperations, row: PendingDecision): BatchOutcome {
+            val request = operations.prepareConsentRequest(listOf(row), false, destination)
+            assertEquals(Activity.RESULT_OK, confirmSystemDialog(request.intentSender,
+                approve = true, allowImmediateResult = true))
+            return operations.executeAfterConsent(listOf(row), false)
+        }
+        assertFalse("No all-files grant before ordinary tests", android.os.Environment.isExternalStorageManager())
+        try {
+            val photo = createOwned()
+            val peer = createOwned()
+            val before = metadata(photo)
+            val peerBefore = metadata(peer)
+            val original = hash(photo)
+            val peerOriginal = hash(peer)
+            val queued = decision(photo)
+            val peerQueued = decision(peer)
+            for (row in listOf(photo, peer)) {
+                val owner = requireNotNull(resolver.query(row,
+                    arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)).use {
+                    check(it.moveToFirst()); it.getString(0)
+                }
+                assertEquals(fixture.authority, owner)
+                assertEquals(ownedFolder, metadata(row).path)
+            }
+            db.dao().savePending(queued)
+            db.dao().savePending(peerQueued)
+            val operations = MediaOperations(context, db.dao())
+            val refused = approvedMove(operations, queued)
+            assertEquals(0, refused.completed)
+            assertTrue("Expected ownership rejection, got ${refused.lastError}",
+                refused.lastError?.contains("Enable All files access") == true)
+            assertEquals(before, metadata(photo))
+            assertEquals(original, hash(photo))
+            assertEquals(peerBefore, metadata(peer))
+            assertEquals(peerOriginal, hash(peer))
+            operations.reconcileInterrupted()
+            val retry = requireNotNull(db.dao().pendingFor(photo.toString()))
+            assertFalse("Intact original must become retryable", retry.operationLocked)
+            assertEquals(queued.sourceAddedGeneration, retry.sourceAddedGeneration)
+            assertEquals(queued.sourceVersion, retry.sourceVersion)
+
+            manager("allow", true)
+            val moved = approvedMove(operations, retry)
+            assertEquals("All-files foreign path move: ${moved.lastError}", 1, moved.completed)
+            assertNull(moved.lastError)
+            assertNull(db.dao().pendingFor(photo.toString()))
+            assertEquals(destination, metadata(photo).path)
+            assertEquals(before.name, metadata(photo).name)
+            assertEquals(before.volume, metadata(photo).volume)
+            assertEquals(before.size, metadata(photo).size)
+            assertEquals(original, hash(photo))
+            val movedIdentity = decision(photo)
+            assertEquals(queued.sourceAddedGeneration, movedIdentity.sourceAddedGeneration)
+            assertEquals(queued.sourceVersion, movedIdentity.sourceVersion)
+            assertEquals(peerQueued, db.dao().pendingFor(peer.toString()))
+            assertEquals(peerBefore, metadata(peer))
+            assertEquals(peerOriginal, hash(peer))
+
+            manager("default", false)
+            val revoked = approvedMove(operations, peerQueued)
+            assertEquals(0, revoked.completed)
+            assertTrue("Revoked access must restore ownership rejection: ${revoked.lastError}",
+                revoked.lastError?.contains("Enable All files access") == true)
+            assertEquals(peerBefore, metadata(peer))
+            assertEquals(peerOriginal, hash(peer))
+            assertEquals(original, hash(photo))
+            operations.reconcileInterrupted()
+            assertFalse(requireNotNull(db.dao().pendingFor(peer.toString())).operationLocked)
+            Log.i("SPC_CONSENT_STATE", "SPC_FOREIGN_OWNED_PATH_OFF_ON_REVOKED_PASS")
+        } finally {
+            try { manager("default", false) }
+            finally {
+                for (row in rows) {
+                    db.dao().removePending(listOf(row.toString()))
+                    val cleaned = requireNotNull(resolver.call(fixture, "cleanup", row.toString(), null))
+                    assertEquals("Synthetic owner cleanup", 1, cleaned.getInt("deleted"))
+                }
+            }
+        }
     }
 
     /** Even with the optional AppOp, the exact production preflight and an
@@ -6304,8 +6407,40 @@ class MediaStoreDeviceTest {
                 assertNotNull(device.wait(Until.findObject(By.text("Format")), 12_000))
                 try { assertThemedPhotoStatusBar(scenario, "Photo information") }
                 finally { captureVisualEvidence("sort-info") }
-                awaitText("Done").click()
+                // The red shortcut must not be a second Done action. Verify
+                // actual native target and durable local-only queue, then Undo.
+                val queueTarget = awaitNativeAction(device, "photoInfoQueueTrash",
+                    "Queue for trash", enabled = true, minTargetDp = 48)
+                val doneBounds = awaitText("Done").visibleBounds
+                assertTrue("Trash action must be away from Done",
+                    queueTarget.first < doneBounds.left && queueTarget.second > doneBounds.centerY())
+                assertTrue(device.click(queueTarget.first, queueTarget.second))
+                val trashDeadline = SystemClock.uptimeMillis() + 12_000L
+                while (dao.pendingFor(recent.toString()) == null && SystemClock.uptimeMillis() < trashDeadline)
+                    SystemClock.sleep(150)
+                val inspected = requireNotNull(dao.pendingFor(recent.toString()))
+                assertEquals("trash", inspected.target)
+                assertNull(inspected.destinationPath)
+                images.filter { it != recent }.forEach { assertNull(dao.pendingFor(it.toString())) }
+                images.forEach { assertEquals(original[it], hash(it)) }
+                awaitText("Sorting completed")
+                scenario.recreate()
+                awaitText("Sorting completed")
+                val queueMenu = awaitNativeAction(device, "sortPending", "Pending folders (0)",
+                    enabled = true, stableForMs = 300L)
+                assertTrue(device.click(queueMenu.first, queueMenu.second))
+                awaitText("Pending trash (1)").click()
+                requireNotNull(device.wait(Until.findObject(By.res("reviewTile:$recent")), 12_000))
+                device.pressBack()
+                awaitText("Sorting completed")
+                requireNotNull(device.wait(Until.findObject(By.desc("Undo").enabled(true)), 12_000)).click()
+                val trashUndoDeadline = SystemClock.uptimeMillis() + 12_000L
+                while (dao.pendingFor(recent.toString()) != null && SystemClock.uptimeMillis() < trashUndoDeadline)
+                    SystemClock.sleep(150)
+                assertNull("Undo must remove only the inspected trash decision", dao.pendingFor(recent.toString()))
+                images.forEach { assertEquals(original[it], hash(it)) }
                 awaitText("Last 7 days")
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
                 scenario.recreate()
                 awaitText(album)
                 awaitText("Last 7 days")

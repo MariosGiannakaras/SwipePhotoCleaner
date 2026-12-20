@@ -218,6 +218,10 @@ class MediaCatalog(private val context: Context,
         scanContext.ensureActive()
         val changed = versions.filter { (volume, version) -> versionFor(volume) != version }.keys
         if (changed.isNotEmpty()) error("MediaStore database changed during gallery scan; refresh.")
+        check(!android.os.Environment.isExternalStorageManager() ||
+            mediaReadAccess(context, kind) == MediaAccess.FULL) {
+            "Turn off All files access to use selected-only gallery access."
+        }
         sortGallery(result)
     }
 }

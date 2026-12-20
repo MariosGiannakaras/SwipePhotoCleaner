@@ -461,7 +461,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 if (generation != refreshGeneration.get() ||
                     permissionRevision != permissionSequence.get() ||
-                    batchRevision != MediaBatchRuntime.mediaRevision.value) return@notifiedOperation "Gallery changed · refresh superseded"
+                    batchRevision != MediaBatchRuntime.mediaRevision.value ||
+                    photoAccess != mediaReadAccess(app, MediaKind.PHOTO) ||
+                    videoAccess != mediaReadAccess(app, MediaKind.VIDEO)) return@notifiedOperation "Gallery changed · refresh superseded"
                 // Retained read-only owners may be hidden. Withdraw only scans
                 // whose exact input lost an item in an authoritative collection.
                 fun missing(photo: GalleryPhoto): Boolean {
@@ -945,10 +947,17 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             val saved = try {
                 queueLock.withLock {
                     progressLock.withLock {
+                        val rules = dao.allExclusions().asFolderRules()
+                        val pairVisible = if (action == "trash" && modeKey?.startsWith("pair:") == true) {
+                            val pair = modeKey.substringAfter("pair:").substringBefore(':')
+                                .toLongOrNull()?.let { dao.pairFor(it) }
+                            pair != null && FolderRules.isVisibleSource(photo.path, pair.leftPath, pair.rightPath,
+                                pair.showLeftSource, pair.showRightSource, rules)
+                        } else true
                         if (_working.value || photo.uri.toString() in MediaBatchRuntime.awaitingConsent.value ||
                             !isGalleryPhotoCurrent(photo, permissionRevision) ||
-                            (modeKey != null && !modeStillExists(modeKey)) ||
-                            FolderRules.isExcluded(photo.path, dao.allExclusions().asFolderRules())) false
+                            (modeKey != null && !modeStillExists(modeKey)) || !pairVisible ||
+                            FolderRules.isExcluded(photo.path, rules)) false
                         else saveLocalDecision(photo, action, path, modeKey, cursor, order, permissionRevision)
                     }
                 }

@@ -51,15 +51,19 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                 }
             }
             "verifyHiddenOwnerRepairFixture" -> hiddenOwnerIdentity(Uri.parse(requireNotNull(arg)))
-            "create" -> {
+            "create", "createOwnedPath" -> {
+                // App-owned shared Android/media, not private Android/data.
+                // No caller-controlled path or file contents.
+                val folder = if (method == "createOwnedPath")
+                    "Android/media/${requireNotNull(context).packageName}/SPCForeignMove/"
+                else "Pictures/SwipePhotoCleanerM06Foreign/"
                 val uri = requireNotNull(resolver.insert(
                     MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
                     ContentValues().apply {
                         put(MediaStore.MediaColumns.DISPLAY_NAME,
                             "m06_foreign_${System.nanoTime()}.jpg")
                         put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-                        put(MediaStore.MediaColumns.RELATIVE_PATH,
-                            "Pictures/SwipePhotoCleanerM06Foreign/")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
                         put(MediaStore.MediaColumns.IS_PENDING, 1)
                     }
                 )) { "Fixture app cannot create synthetic JPEG" }
