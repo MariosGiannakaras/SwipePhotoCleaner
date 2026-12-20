@@ -10,6 +10,22 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-20 — consolidated exact-source pre-CI review decision
+
+Source reviewed: 8024095aede2efa344a0b59b789e3eae2d7ec640, documentation-only successor allowed for the single integrated validation trigger. Scope is the owner-approved storage permission and inspected-photo shortcut; reuse historical unchanged release owners without inheriting their runtime PASS.
+
+| Invariant / boundary | Review and required CI witness |
+|---|---|
+| Permission owner and settings lifecycle | Android owns the optional UID AppOp, Settings intents and resume revision. Full scoped kind-specific permission remains required for full catalog/mutation; selected-only cannot be broadened by manager grant. Denied/limited routes, Settings return, restart and actual externally revoked AppOp must be tested. |
+| Source/destination ownership and safety | Verified AOSP guard before rename and manager exception. Exact consent and full-access preflight, identity/generation/size/name/hash checks, no new file enumeration or copy-delete; journal before update and verified completion only. Separate UID Android/media synthetic source, refusal without grant, retry after grant, unaffected peer and revoked process recovery are mandatory. |
+| Durable Room state and recovery | Retain unresolved rows on failure, release only through verified intact source or exact destination/hash reconciliation. No physical change from information action, no mutation on stale/replaced identity. Real revocation uses separate sessions and preserves pending rows across process boundary; no simulated permission result accepted. |
+| Sort/preview/review/Undo | Exact current photo only, local action revalidates source and pair, cursor atomic, no whole-burst trash. Check folded-member successor, terminal, Undo, recreation, Review, unrelated pending records, video/read-only route isolation. Native glyph placement/target, large-text and actual visual workflow remain Phase 2 review. |
+| Shared operations/repair/compare | Scoped policy rechecked in catalog and direct operation/repair paths, no new consent or raw filesystem bypass. Existing independent selected Date/Burst repair acceptance and all regular native/JVM cases must run again; current unchanged source portions are not newly runtime-certified. |
+| Version/release/security | Signed v0.1.25/code26 immutable verified digest, candidate code27, schema20 unchanged, manifest requires exact optional declaration for code27 and prohibits it in older release. Network prohibited; signed upgrade and release gates closed until independent audit. |
+| Runner integrity | Native method and literal frame identities retained; recovery revoke stage requires three extra bounded sessions and actual markers. Corrected in-process AppOp revocation, missing import and experimental semantics opt-in. Verified exact host shell blob syntax and mock regression 3/3. No full checkout/Gradle/ADB locally; git DNS failed. Remaining compile, lint, JVM, native provider, real captures, repair acceptance and independent visual reconciliation are CI-only. |
+
+No known deterministic unresolved source finding in this bounded change review. Actual Samsung/WhatsApp device behavior remains unverified, not represented by source evidence. Existing release audit markers stay PENDING (the open blocking field-report finding requires empirical verification); one intentional ci-emulator run is necessary and permitted, not a release dispatch or audit PASS.
+
 ## 2026-12-20 — targeted host verification of ownership-path recovery harness
 
 Exact local copy of shell blob a686f97a7e756ac04d8f05dbecc8cd61dd3b56ed passed `bash -n`. New host regression blob f178e7d875ace1a26579c6c6a4310aa9bb4955fc ran 3 tests, all PASS (0.650s), including actual mocked command ordering, five consecutive absent-process samples, zero-status crash or missing native marker as fatal, and transport failure as fatal before instrumentation. Early Python mock was too slow locally; shell mock phase parsing corrected after failing its own assertions. No Android outcome inferred. Registered test in existing host preflight and integrated workflow, corrected native missing import and explicit non-null expected row identity.
