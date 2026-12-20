@@ -648,6 +648,10 @@ class MediaStoreDeviceTest {
         )
         InstrumentationRegistry.getInstrumentation().uiAutomation
             .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        InstrumentationRegistry.getArguments().getString("spc_owned_path_phase")?.let { phase ->
+            verifyForeignOwnedPathMovePhase(fixture, phase)
+            return@runBlocking
+        }
         val created = requireNotNull(resolver.call(fixture, "create", null, null)) {
             "CI-only separate-UID fixture provider was not installed"
         }
@@ -704,109 +708,121 @@ class MediaStoreDeviceTest {
                 1, cleaned.getInt("deleted"))
         }
         verifySpecialMediaWriteConsent(fixture)
-        verifyForeignOwnedPathMove(fixture)
     }
 
-    /** Exercise the precise Android/media ownership boundary from the field
-     * report. Disposable emulator only; actual provider results and a separate
-     * fixture UID, never real WhatsApp media or a fabricated consent result. */
-    private suspend fun verifyForeignOwnedPathMove(fixture: Uri) {
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val packageName = context.packageName
+    /** Separate host-driven instrumentation sessions because revoking Android's
+     * MANAGE_EXTERNAL_STORAGE AppOp can kill the entire target UID. Never
+     * change that AppOp in a connected test or infer success from process exit.
+     * Synthetic fixtures and their Room decisions survive the real restart. */
+    private suspend fun verifyForeignOwnedPathMovePhase(fixture: Uri, phase: String) {
+        require(phase in setOf("stage", "granted", "revoked"))
+        val prefs = context.getSharedPreferences("spc_owned_path_probe", Context.MODE_PRIVATE)
         val ownedFolder = "Android/media/${fixture.authority}/SPCForeignMove/"
-        val rows = mutableListOf<Uri>()
+        val dao = AppDatabase.get(context).dao()
+        val operations = MediaOperations(context, dao)
+        assertEquals("Actual all-files state for $phase", phase == "granted",
+            android.os.Environment.isExternalStorageManager())
+        assertEquals(MediaAccess.FULL, mediaReadAccess(context, MediaKind.PHOTO))
+
         fun createOwned(): Uri {
             val result = requireNotNull(resolver.call(fixture, "createOwnedPath", null, null))
-            return Uri.parse(requireNotNull(result.getString("uri"))).also { rows.add(it) }
+            return Uri.parse(requireNotNull(result.getString("uri")))
         }
-        suspend fun manager(value: String, expected: Boolean) {
-            val output = device.executeShellCommand(
-                "cmd appops set $packageName MANAGE_EXTERNAL_STORAGE $value").trim()
-            assertTrue("Cannot change disposable all-files AppOp: $output", output.isEmpty())
-            kotlinx.coroutines.withTimeout(10_000) {
-                while (android.os.Environment.isExternalStorageManager() != expected)
-                    kotlinx.coroutines.delay(50)
+        fun assertOwner(uri: Uri) {
+            val owner = requireNotNull(resolver.query(uri,
+                arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)).use {
+                check(it.moveToFirst()); it.getString(0)
             }
+            assertEquals(fixture.authority, owner)
         }
-        suspend fun approvedMove(operations: MediaOperations, row: PendingDecision): BatchOutcome {
+        suspend fun approvedMove(row: PendingDecision): BatchOutcome {
             val request = operations.prepareConsentRequest(listOf(row), false, destination)
             assertEquals(Activity.RESULT_OK, confirmSystemDialog(request.intentSender,
                 approve = true, allowImmediateResult = true))
             return operations.executeAfterConsent(listOf(row), false)
         }
-        assertFalse("No all-files grant before ordinary tests", android.os.Environment.isExternalStorageManager())
-        try {
+        fun assertOriginal(uri: Uri, key: String, path: String) {
+            val actual = metadata(uri)
+            assertEquals(path, actual.path)
+            assertEquals(prefs.getString("${key}_name", null), actual.name)
+            assertEquals(prefs.getString("${key}_volume", null), actual.volume)
+            assertEquals(prefs.getLong("${key}_size", -1), actual.size)
+            assertEquals(prefs.getString("${key}_sha", null), hash(uri))
+            val current = decision(uri)
+            assertEquals(prefs.getLong("${key}_added", -1), current.sourceAddedGeneration)
+            assertEquals(prefs.getString("${key}_version", null), current.sourceVersion)
+        }
+        suspend fun refuse(row: PendingDecision) {
+            val result = approvedMove(row)
+            assertEquals(0, result.completed)
+            assertTrue("Expected Android ownership rejection: ${result.lastError}",
+                result.lastError?.contains("Enable All files access") == true)
+            val locked = requireNotNull(dao.pendingFor(row.photoUri))
+            assertTrue("Provider rejection must retain durable journal", locked.operationLocked)
+            operations.reconcileInterrupted()
+            val retry = requireNotNull(dao.pendingFor(row.photoUri))
+            assertFalse("Only a verified intact original becomes retryable", retry.operationLocked)
+            assertEquals(row.sourceAddedGeneration, retry.sourceAddedGeneration)
+            assertEquals(row.sourceVersion, retry.sourceVersion)
+        }
+        if (phase == "stage") {
+            assertFalse("Old fixture must not be reused", prefs.contains("photo_uri"))
             val photo = createOwned()
             val peer = createOwned()
-            val before = metadata(photo)
-            val peerBefore = metadata(peer)
-            val original = hash(photo)
-            val peerOriginal = hash(peer)
-            val queued = decision(photo)
-            val peerQueued = decision(peer)
-            for (row in listOf(photo, peer)) {
-                val owner = requireNotNull(resolver.query(row,
-                    arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)).use {
-                    check(it.moveToFirst()); it.getString(0)
-                }
-                assertEquals(fixture.authority, owner)
-                assertEquals(ownedFolder, metadata(row).path)
+            val edit = prefs.edit()
+            for ((key, uri) in listOf("photo" to photo, "peer" to peer)) {
+                assertOwner(uri)
+                val before = metadata(uri)
+                assertEquals(ownedFolder, before.path)
+                val row = decision(uri)
+                dao.savePending(row)
+                edit.putString("${key}_uri", uri.toString())
+                    .putString("${key}_name", before.name)
+                    .putString("${key}_volume", before.volume)
+                    .putLong("${key}_size", before.size)
+                    .putString("${key}_sha", hash(uri))
+                    .putLong("${key}_added", requireNotNull(row.sourceAddedGeneration))
+                    .putString("${key}_version", requireNotNull(row.sourceVersion))
             }
-            db.dao().savePending(queued)
-            db.dao().savePending(peerQueued)
-            val operations = MediaOperations(context, db.dao())
-            val refused = approvedMove(operations, queued)
-            assertEquals(0, refused.completed)
-            assertTrue("Expected ownership rejection, got ${refused.lastError}",
-                refused.lastError?.contains("Enable All files access") == true)
-            assertEquals(before, metadata(photo))
-            assertEquals(original, hash(photo))
-            assertEquals(peerBefore, metadata(peer))
-            assertEquals(peerOriginal, hash(peer))
-            operations.reconcileInterrupted()
-            val retry = requireNotNull(db.dao().pendingFor(photo.toString()))
-            assertFalse("Intact original must become retryable", retry.operationLocked)
-            assertEquals(queued.sourceAddedGeneration, retry.sourceAddedGeneration)
-            assertEquals(queued.sourceVersion, retry.sourceVersion)
-
-            manager("allow", true)
-            val moved = approvedMove(operations, retry)
-            assertEquals("All-files foreign path move: ${moved.lastError}", 1, moved.completed)
-            assertNull(moved.lastError)
-            assertNull(db.dao().pendingFor(photo.toString()))
-            assertEquals(destination, metadata(photo).path)
-            assertEquals(before.name, metadata(photo).name)
-            assertEquals(before.volume, metadata(photo).volume)
-            assertEquals(before.size, metadata(photo).size)
-            assertEquals(original, hash(photo))
-            val movedIdentity = decision(photo)
-            assertEquals(queued.sourceAddedGeneration, movedIdentity.sourceAddedGeneration)
-            assertEquals(queued.sourceVersion, movedIdentity.sourceVersion)
-            assertEquals(peerQueued, db.dao().pendingFor(peer.toString()))
-            assertEquals(peerBefore, metadata(peer))
-            assertEquals(peerOriginal, hash(peer))
-
-            manager("default", false)
-            val revoked = approvedMove(operations, peerQueued)
-            assertEquals(0, revoked.completed)
-            assertTrue("Revoked access must restore ownership rejection: ${revoked.lastError}",
-                revoked.lastError?.contains("Enable All files access") == true)
-            assertEquals(peerBefore, metadata(peer))
-            assertEquals(peerOriginal, hash(peer))
-            assertEquals(original, hash(photo))
-            operations.reconcileInterrupted()
-            assertFalse(requireNotNull(db.dao().pendingFor(peer.toString())).operationLocked)
-            Log.i("SPC_CONSENT_STATE", "SPC_FOREIGN_OWNED_PATH_OFF_ON_REVOKED_PASS")
-        } finally {
-            try { manager("default", false) }
-            finally {
-                for (row in rows) {
-                    db.dao().removePending(listOf(row.toString()))
-                    val cleaned = requireNotNull(resolver.call(fixture, "cleanup", row.toString(), null))
+            assertTrue(edit.commit())
+            refuse(requireNotNull(dao.pendingFor(photo.toString())))
+            assertOriginal(photo, "photo", ownedFolder)
+            assertOriginal(peer, "peer", ownedFolder)
+            assertNotNull(dao.pendingFor(peer.toString()))
+        } else {
+            val photo = Uri.parse(requireNotNull(prefs.getString("photo_uri", null)))
+            val peer = Uri.parse(requireNotNull(prefs.getString("peer_uri", null)))
+            assertOriginal(peer, "peer", ownedFolder)
+            val peerRow = requireNotNull(dao.pendingFor(peer.toString()))
+            assertFalse(peerRow.operationLocked)
+            if (phase == "granted") {
+                assertOriginal(photo, "photo", ownedFolder)
+                val retry = requireNotNull(dao.pendingFor(photo.toString()))
+                assertFalse(retry.operationLocked)
+                val moved = approvedMove(retry)
+                assertEquals("All-files foreign path move: ${moved.lastError}", 1, moved.completed)
+                assertNull(moved.lastError)
+                assertNull(dao.pendingFor(photo.toString()))
+                assertOriginal(photo, "photo", destination)
+                assertOriginal(peer, "peer", ownedFolder)
+                assertEquals(peerRow, dao.pendingFor(peer.toString()))
+            } else {
+                assertNull("Completed move remains committed after real revoke", dao.pendingFor(photo.toString()))
+                assertOriginal(photo, "photo", destination)
+                refuse(peerRow)
+                assertOriginal(peer, "peer", ownedFolder)
+                assertOriginal(photo, "photo", destination)
+                // Never delete an unproven file or a non-fixture row.
+                for (uri in listOf(photo, peer)) {
+                    assertOwner(uri)
+                    dao.removePending(listOf(uri.toString()))
+                    val cleaned = requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null))
                     assertEquals("Synthetic owner cleanup", 1, cleaned.getInt("deleted"))
                 }
+                assertTrue(prefs.edit().clear().commit())
             }
         }
+        Log.i("SPC_OWNED_PATH", "SPC_OWNED_PATH_${phase.uppercase(java.util.Locale.ROOT)}_PASS")
     }
 
     /** Even with the optional AppOp, the exact production preflight and an
@@ -7642,6 +7658,18 @@ class MediaStoreDeviceTest {
             assertEquals("Version ${packageInfo.versionName}", versionNode.text)
             val buildNode = findVisibleListNode(device, "settingsList", By.res("appBuild"), "Installed build")
             assertEquals("Build ${packageInfo.longVersionCode}", buildNode.text)
+            assertFalse("Ordinary connected tests must not inherit broad storage access",
+                android.os.Environment.isExternalStorageManager())
+            val allFilesAction = findVisibleListNode(device, "settingsList",
+                By.res("manageAllFilesSettings"), "Optional all files access")
+            assertEquals("Allow all files access", allFilesAction.text)
+            allFilesAction.click()
+            assertTrue("All files access must open native Android Settings",
+                device.wait(Until.hasObject(By.pkg("com.android.settings")), 12_000) == true)
+            device.pressBack()
+            assertNotNull(device.wait(Until.findObject(By.res("settingsList")), 12_000))
+            assertEquals("Not allowed", findVisibleListNode(device, "settingsList",
+                By.res("manageAllFilesState"), "Actual optional access state").text)
             findVisibleListNode(device, "settingsList", By.text("Manage access"), "Manage access").click()
             val deadline = SystemClock.uptimeMillis() + 12000
             var openedPackage: String? = null

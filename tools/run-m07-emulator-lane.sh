@@ -118,6 +118,10 @@ else
     # instrumentation sessions. No user photos or release APKs.
     printf '%s\n' 'revoke:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
     bash tools/verify-m06-permission-revocation.sh
+    # Special all-files access is UID-scoped and revocation may kill the app.
+    # Keep this probe inside the same disposable recovery lane, but isolate
+    # each instrumentation invocation from the real OS AppOp transition.
+    bash tools/verify-m06-owned-path.sh
     printf '%s\n' 'revoke:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
     # Revoke actual OS photo permission while foreign write consent
     # remains visibly open; then independently verify denial/restoration.

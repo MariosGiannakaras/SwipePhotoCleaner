@@ -71,7 +71,7 @@ internal class PhotoInfoSession {
 }
 
 /** Read-only media details; an optional route-owned action records a local trash decision only. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = remember(photo) { PhotoInfoSession() },
     onQueueTrash: (() -> Unit)? = null, onClose: () -> Unit) {

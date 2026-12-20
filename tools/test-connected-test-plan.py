@@ -361,7 +361,8 @@ esac
         stages = (
             "verify-m06-force-stop.sh", "verify-m06-three-photo-restart.sh",
             "verify-m06-before-provider-update.sh", "verify-m06-selected-photos.sh",
-            "verify-m06-permission-revocation.sh", "verify-m06-live-consent-revocation.sh",
+            "verify-m06-permission-revocation.sh", "verify-m06-owned-path.sh",
+            "verify-m06-live-consent-revocation.sh",
         )
         for mode, expected in cases.items():
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
@@ -464,6 +465,11 @@ exit 0
                     self.assertNotIn(calibration, calls)
                     self.assertEqual(calls.count("tools/"+stages[0]), 1)
                     self.assertEqual(calls.count("tools/"+stages[-1]), 1)
+                    self.assertEqual(calls.count("tools/verify-m06-owned-path.sh"), 1)
+                    self.assertLess(calls.index("tools/verify-m06-permission-revocation.sh"),
+                                    calls.index("tools/verify-m06-owned-path.sh"))
+                    self.assertLess(calls.index("tools/verify-m06-owned-path.sh"),
+                                    calls.index("tools/verify-m06-live-consent-revocation.sh"))
                     self.assertIn("screenshots:PASS", (root/"spc-emulator-stages.txt").read_text())
 
     def test_motion_launch_ledger_is_independent_and_fail_closed(self):
