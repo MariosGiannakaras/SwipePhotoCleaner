@@ -6409,6 +6409,7 @@ class MediaStoreDeviceTest {
                 finally { captureVisualEvidence("sort-info") }
                 // The red shortcut must not be a second Done action. Verify
                 // actual native target and durable local-only queue, then Undo.
+                val trashCountBefore = dao.allPending().count { it.target == "trash" && !it.archivedUnresolved }
                 val queueTarget = awaitNativeAction(device, "photoInfoQueueTrash",
                     "Queue for trash", enabled = true, minTargetDp = 48)
                 val doneBounds = awaitText("Done").visibleBounds
@@ -6429,7 +6430,7 @@ class MediaStoreDeviceTest {
                 val queueMenu = awaitNativeAction(device, "sortPending", "Pending folders (0)",
                     enabled = true, stableForMs = 300L)
                 assertTrue(device.click(queueMenu.first, queueMenu.second))
-                awaitText("Pending trash (1)").click()
+                awaitText("Pending trash (${trashCountBefore + 1})").click()
                 requireNotNull(device.wait(Until.findObject(By.res("reviewTile:$recent")), 12_000))
                 device.pressBack()
                 awaitText("Sorting completed")

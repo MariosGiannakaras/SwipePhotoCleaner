@@ -76,6 +76,11 @@ internal data class RepairReindexMetadata(val uri: String, val values: Map<Strin
         }
 
         suspend fun read(context: Context, uri: Uri): RepairReindexMetadata? = withContext(Dispatchers.IO) {
+            // A special manager grant must not silently restore a repair
+            // metadata read after scoped access was revoked.
+            if (android.os.Environment.isExternalStorageManager() &&
+                mediaReadAccess(context, com.marios.swipephotocleaner.core.MediaKind.PHOTO) != MediaAccess.FULL)
+                return@withContext null
             try {
                 context.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
                     if (!cursor.moveToFirst()) return@use null

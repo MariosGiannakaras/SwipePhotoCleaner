@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-20 — connector source readback and remaining evidence
+
+15/15 actual connector assertions on bd4bf3f2de4b3ee85c2b29e668028c262e477f11: Gradle27, both manifest pins, four actual code26 digest pins, signing 26->27, viewport, upgrade markers, candidate mock permission, scoped policy, single-photo action, error-color glyph separated from Done, exact ownership rejection guidance, network exclusion, optional broad grant declaration, closed release gate, 4/12 milestone table. Complete Git trees vs d3000807ea6e0ae7c016cd6750f51bdba3adfbd3 confirmed no deletions and exact @Test/literal capture identities in all five changed test source files. Direct production query owners: MediaCatalog, MediaOperations, DateRepairReader, RepairInventoryReader, RepairEvidenceReader, DateRepairIndexRefresh, RepairReindexMetadata. Date and similarity readers consult catalog.matchesCurrent; repair inventory/evidence/reindex mutation owners require full scoped access; supplemental repair metadata read now fails closed when manager grant is present but full scoped photo access is absent. No new raw enumeration/mutation; disk accounting remains aggregate. This is source-level evidence only, not a completed full pre-CI audit or an execution/visual result. Actual grant/revoke and synthetic ownership-path behavior remain blocking verification. No CI dispatch, no APK.
+
 ## 2026-12-20 — bounded policy and folded-deck source checks
 
 Extracted scoped permission truth table and exact inspected-card successor; defined all eight grant combinations and folded/ordinary/terminal identity regressions in existing JVM test methods. AOSP MediaProvider.java lines 4809–4821 confirms fixture package is allowed to insert its own Android/media directory; actual provider behavior still NOT_RUN. Need exact-source preflight and native evidence (including actual AppOp grant/revoke behavior); no waiver. Local tool check: Gradle/adb absent, git ls-remote exit128 DNS; no local full checkout. No host/unit/compile/native/visual PASS inferred.
