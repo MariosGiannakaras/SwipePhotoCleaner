@@ -199,7 +199,10 @@ class ShellChainTest(unittest.TestCase):
         run, calls = self.run_chain("ok")
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn(FINAL, run.stdout)
-        self.assertEqual(run.stdout.count("RELEASE_HOME_READY"), 3)
+        self.assertEqual([line for line in run.stdout.splitlines() if line.startswith("RELEASE_HOME_READY ")],
+                         ["RELEASE_HOME_READY version=26 launch=1",
+                          "RELEASE_HOME_READY version=27 launch=2",
+                          "RELEASE_HOME_READY version=27 launch=3"])
         self.assertTrue(self.candidate_install(calls))
         self.assertTrue(self.verify_called(calls))
         stage = next(i for i,c in enumerate(calls) if "spc_release_upgrade" in c and "stage" in c)

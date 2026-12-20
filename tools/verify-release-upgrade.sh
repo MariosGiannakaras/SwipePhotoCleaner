@@ -66,12 +66,12 @@ stop_legacy() {
 adb install "$dir/SwipePhotoCleaner-0.1.25.apk"
 adb install "$dir/instrumentation.apk"
 adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
-launch 25
+launch 26
 phase stage "$stage_test" "RELEASE_UPGRADE_STAGE_PASS version=26 schema=20 fixture=committed"
 stop_legacy
 # No uninstall, clear-data, downgrade, debug signature or replacement signing key.
 adb install -r "$dir/SwipePhotoCleaner-0.1.26.apk"
-launch 26
+launch 27
 phase verify "$verify_test" "RELEASE_UPGRADE_VERIFY_PASS version=27 fixture=preserved"
-launch 26
+launch 27
 echo "RELEASE_INSTALL_UPGRADE_PASS actual distributed signed version 26 -> 27; saved pair, queued photo and unchanged synthetic bytes"

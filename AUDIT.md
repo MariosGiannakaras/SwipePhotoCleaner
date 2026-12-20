@@ -10,6 +10,21 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-21 — CI #291 actual failure reconciliation and correction
+
+[Run 50681919247](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/50681919247), exact source 871009e3b543270c725c69dc3b028e61b92742f7. No release authorization yet.
+
+| Evidence owner | Observed result |
+|---|---|
+| Primary connected job 156389233655 | Host upgrade test failed before compile. First positive chain error: Expected versionCode=25; mock had installed baseline code26. 11 subtest failures in 8 methods were consequences of three stale launch arguments in verify-release-upgrade.sh. JVM expected218 actual0 and native expected42 actual0, both NOT_RUN/MISSING, not product assertion failures. |
+| Recovery job 156389233567 | Real Android off/on/revoked ownership-path PASS, live revoke pid=7670; boot, prepare, force_stop, three_photo, pre_provider, selected, revoke, live_revoke, screenshots all PASS. This is Android emulator evidence, not proof on the owner's Samsung/WhatsApp device. |
+| Connected-extra 156389233563 | 31/31 exact method identities, no failures/errors/skips; boot/connected/screenshots PASS. |
+| Motion 156389233304 | 1/1 exact method identity; launch, calibration, connected, screenshots and both swipe directions PASS. |
+| Viewport standard 156389233687 / large-text 156389233542 | Each 24 matched cases, 48 captures PASS. Native capture does not itself constitute independent visual sign-off. |
+| Repair jobs 156389233799 / 156389233921 / 156389234036 | All three characterize jobs succeeded; targeted JVM job 156389235812 skipped. Independent semantic evidence and acceptance directives remain PENDING. |
+
+Root cause correction: production upgrade verifier's actual launch arguments now match installed signed baseline/candidate versions 26/27/27, preserving all package identity, JUnit, native marker, force-stop and no-clear/no-uninstall assertions. Host positive test now requires exact ordered Home-ready version and launch markers; existing negative paths remain intact. Exact local connector source copies verified against original Git blobs before edits. Corrected shell c08de8755252ac0669051b347e658985d48dda1c passed bash -n; full host suite with corrected test 1598cd4527bef3a7a8f65d544f8ffd10e2ace7df and unchanged ABI a7fdf9570b1c12170e0fe0e74083b1f8c7590b40 passed 8/8 in 30.272s. Initial local normal Python subprocess run timed out (measured interpreter startup ~3.3s); equivalent stdlib-only /usr/bin/python3 -S PATH shim avoided site initialization, without changing source, per-chain timeout or assertions. This is host test evidence only. Reusable preflight lesson updated. No Android app change since #291; retain its passed evidence as historical and require current exact-source integrated primary/JVM/native and visual/repair gates before release. Local full checkout/Gradle/ADB unavailable. Consolidated validation required; no release or audit PASS.
+
 ## 2026-12-20 — consolidated exact-source pre-CI review decision
 
 Source reviewed: 8024095aede2efa344a0b59b789e3eae2d7ec640, documentation-only successor allowed for the single integrated validation trigger. Scope is the owner-approved storage permission and inspected-photo shortcut; reuse historical unchanged release owners without inheriting their runtime PASS.

@@ -40,6 +40,10 @@ Reusable, stack-neutral playbook. Apply before a CI-triggering push, PR, workflo
 | Narro: Windows Clippy warnings-as-errors failed on Rust raster helper (#49538742039); Preferences mutation-gating contract failed during saves (#49109795212). | Exact Clippy flags on affected targets/features and fast frontend async state contract tests before packaging. |
 | Other sampled projects: vulnerable Python packages, artifact quota exhaustion, missing required material-change state record, insufficient code-scanning integration permission, persistent external metadata HTTP 404 after retries, broken official links and freshness review signals. | Review advisory/lock changes, check capacity before uploads, update required state alongside material changes, verify least-privilege token scopes, classify permanent external errors and human-review signals, avoid repeated unchanged failing schedules. |
 
+## Release rollover failure prevention (2026-12-21)
+
+CI #291 stopped before compilation in the primary job: the signed upgrade shell's three installed-version launch arguments remained 25/26/26 even though the filenames, markers and mock package versions had advanced to 26/27. The negative-stage assertions cascaded from the first stale version check. In any release rollover, inspect executable numeric arguments independently of named version constants, artifact names, assertions and documentation. Run the entire positive and negative upgrade chain before dispatch; assert exact ordered observed version/state markers, not merely their count. A host timeout is not a PASS: use an equivalent standard-library-only interpreter environment when startup overhead is the demonstrated cause, preserving exact source/test blobs, per-test deadlines and assertions. Do not retry actual media operations or relax production version checks.
+
 ## SwipePhotoCleaner local entry point
 
 Run on a complete, committed checkout with the workflow-pinned Python/Pillow, Bash and Git:
