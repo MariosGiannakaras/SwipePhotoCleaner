@@ -1216,7 +1216,10 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 val outcome = requireNotNull(vm.dateRepairSession.refreshOutcome)
                 assertFalse(vm.repairUiBusy)
                 assertEquals(selected, outcome.requested.map { it.uri }.toSet())
-                assertEquals(2, outcome.verified)
+                val details = "Date repair stop=${outcome.terminalStop} results=" +
+                    outcome.requested.joinToString(",") { outcome.results[it]?.name ?: "NOT_ATTEMPTED" } +
+                    " summary=${outcome.summary}"
+                assertEquals(details, 2, outcome.verified)
                 assertNull(vm.dateRepairSession.approval())
             }
             assertTrue(selected.all(::granted))

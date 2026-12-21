@@ -31,6 +31,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 
+/** Fixed diagnostic labels only, emitted by disposable debug builds. No
+ * URI, path, timestamp, metadata, exception message or authorization data.
+ * Diagnostics must never alter a repair result or request another read. */
+internal inline fun logDateBatchDiagnostic(context: Context, message: () -> String) {
+    try {
+        if ((context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0)
+            android.util.Log.i("SPC_DATE_BATCH", message())
+    } catch (_: Exception) {
+        // Best effort; a diagnostic failure cannot affect the repair.
+    }
+}
+
 /** Immutable exact single-frame review. A review is not consent or a
  * persistent grant. Missing original time or unsupported peers fail closed. */
 internal data class RepairReview(
@@ -400,9 +412,16 @@ internal class RepairConsentCoordinator(
                 RepairDateBatchStop.REFUSED else RepairDateBatchStop.CONSENT_DENIED_OR_CANCELLED)
             val ports = arrayOfNulls<RepairAndroidPort>(uris.size)
             val current = { providerReindexEnabled && review.zone == ZoneId.systemDefault() && stillReviewed() }
-            suspend fun currentItem(index: Int): Boolean =
-                MediaBatchRuntime.ownsIndexReservation(request.owner) &&
-                    hasWriteGrant(review.reviews[index]) && isReviewCurrent(current)
+            suspend fun currentItem(index: Int): Boolean {
+                fun refused(reason: String): Boolean {
+                    logDateBatchDiagnostic(context) { "item=$index current=$reason" }
+                    return false
+                }
+                if (!MediaBatchRuntime.ownsIndexReservation(request.owner)) return refused("reservation")
+                if (!hasWriteGrant(review.reviews[index])) return refused("grant")
+                if (!isReviewCurrent(current)) return refused("review")
+                return true
+            }
             try {
                 batch.run(
                     preflight = {
@@ -412,7 +431,11 @@ internal class RepairConsentCoordinator(
                             isReviewCurrent(current) && review.reviews.all { hasWriteGrant(it) }
                     },
                     current = { currentItem(it) },
-                    beforeItem = { freshReview(review.reviews[it]) },
+                    beforeItem = { index ->
+                        freshReview(review.reviews[index]) { reason ->
+                            logDateBatchDiagnostic(context) { "item=$index before=$reason" }
+                        }
+                    },
                     execute = { index ->
                         val item = review.reviews[index]
                         val port = RepairAndroidPort(context, dao, request.owner, item.plan,
@@ -420,10 +443,14 @@ internal class RepairConsentCoordinator(
                             reindexMetadata = item.reindexMetadata, reindexReviewed = item.snapshot,
                             journalOperationId = repairHistoryJournalId(request.owner, index))
                         ports[index] = port
-                        executeRepairPlan(item.plan, item.snapshot, port)
+                        executeRepairPlan(item.plan, item.snapshot, port).also { result ->
+                            logDateBatchDiagnostic(context) { "item=$index execute=${result.name} ${port.dateDiagnosticState()}" }
+                        }
                     },
                     verifyTerminal = { index ->
-                        ports[index]?.verifiedReindexReturn() != null
+                        (ports[index]?.verifiedReindexReturn() != null).also { verified ->
+                            logDateBatchDiagnostic(context) { "item=$index terminal=$verified" }
+                        }
                     },
                     onVerified = { receipt ->
                         withContext(Dispatchers.Main.immediate) { onVerified(receipt) }
@@ -431,6 +458,10 @@ internal class RepairConsentCoordinator(
                     stopBeforeNext = stopBeforeNext)
             } finally {
                 val outcome = batch.outcome()
+                logDateBatchDiagnostic(context) {
+                    "stop=${outcome.stop.name} results=" +
+                        outcome.receipts.joinToString(",") { it.result?.name ?: "NOT_ATTEMPTED" }
+                }
                 MediaBatchRuntime.finish(request.owner, outcome.completionMessage(), outcome.allVerified)
                 // Publish the exact partial/uncertain result even if the
                 // Activity's execution scope was cancelled. No provider work.

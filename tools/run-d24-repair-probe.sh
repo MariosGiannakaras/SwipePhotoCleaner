@@ -38,7 +38,7 @@ run_probe() (
   argument="$mode"
   if [[ "$scope" != owned ]]; then tag=SPC_D24_FOREIGN; argument="foreign-$mode"; fi
   adb logcat -c
-  trap 'echo "D24_REPAIR_PROBE_TRACE_BEGIN mode=$mode"; adb logcat -d -v brief -s "$tag:I" AndroidRuntime:E || true; echo "D24_REPAIR_PROBE_TRACE_END mode=$mode"' EXIT
+  trap 'echo "D24_REPAIR_PROBE_TRACE_BEGIN mode=$mode"; adb logcat -d -v brief -s "$tag:I" SPC_DATE_BATCH:I AndroidRuntime:E || true; echo "D24_REPAIR_PROBE_TRACE_END mode=$mode"' EXIT
   # The date batch includes 51 real provider fixtures and full read-only preparation.
   probe_timeout=8m
   if [[ "$mode" == date-batch ]]; then probe_timeout=12m; fi

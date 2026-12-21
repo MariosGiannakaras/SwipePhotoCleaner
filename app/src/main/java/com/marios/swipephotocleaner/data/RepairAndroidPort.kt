@@ -106,11 +106,18 @@ internal class RepairAndroidPort(
 
     override suspend fun snapshot(): RepairSnapshot? {
         if (plan.providerReindex && (reindexMetadata == null ||
-            RepairReindexMetadata.read(context, uri) != reindexMetadata)) return null
-        val observed = inventory.snapshot(uri, plan.before, protectBurstPeers = plan.targetName != null)
-            ?: return null
+            RepairReindexMetadata.read(context, uri) != reindexMetadata)) {
+            logDateBatchDiagnostic(context) { "port snapshot=metadata-before" }
+            return null
+        }
+        val observed = inventory.snapshot(uri, plan.before, protectBurstPeers = plan.targetName != null) { reason ->
+            if (plan.providerReindex) logDateBatchDiagnostic(context) { "port snapshot=$reason" }
+        } ?: return null
         if (plan.providerReindex && (reindexMetadata?.matchesFile(observed.file) != true ||
-            RepairReindexMetadata.read(context, uri) != reindexMetadata)) return null
+            RepairReindexMetadata.read(context, uri) != reindexMetadata)) {
+            logDateBatchDiagnostic(context) { "port snapshot=metadata-after" }
+            return null
+        }
         return observed
     }
 
@@ -311,44 +318,64 @@ internal class RepairAndroidPort(
      * Used after each Date batch item and again after later selected writes.
      * No grant acquisition or replay; an absent or drifted row is not success. */
     suspend fun verifiedReindexReturn(): RepairSnapshot? {
+        fun refused(reason: String): RepairSnapshot? {
+            logDateBatchDiagnostic(context) { "port terminal=$reason" }
+            return null
+        }
         if (!plan.providerReindex || "REINDEX_INTENT" !in returnedStages ||
-            !MediaBatchRuntime.ownsIndexReservation(owner)) return null
-        val returned = returnedReindex ?: return null
-        val entry = expectedJournal ?: return null
-        val metadata = reindexMetadata ?: return null
+            !MediaBatchRuntime.ownsIndexReservation(owner)) return refused("not-returned-or-reservation")
+        val returned = returnedReindex ?: return refused("missing-return")
+        val entry = expectedJournal ?: return refused("missing-journal")
+        val metadata = reindexMetadata ?: return refused("missing-metadata")
         if (entry.stage != "VERIFIED" || entry.plan() != plan ||
             entry.reindexEvidenceFingerprint != reindexFingerprint ||
-            entry.reindexReturnedGeneration != returned.file.generation ||
-            dao.repairJournalFor(id) != entry || snapshot() != returned ||
-            !matchesReturnedReindex(plan, entry.reindexEvidenceFingerprint, entry.reindexReturnedGeneration,
-                returned, metadata.values, scannerMayBeOutstanding = MediaBatchRuntime.indexCompletionPending.value) ||
-            dao.repairJournalFor(id) != entry || !MediaBatchRuntime.ownsIndexReservation(owner)) return null
+            entry.reindexReturnedGeneration != returned.file.generation) return refused("journal-contract")
+        if (dao.repairJournalFor(id) != entry) return refused("journal-before")
+        if (snapshot() != returned) return refused("snapshot-drift")
+        if (!matchesReturnedReindex(plan, entry.reindexEvidenceFingerprint, entry.reindexReturnedGeneration,
+                returned, metadata.values, scannerMayBeOutstanding = MediaBatchRuntime.indexCompletionPending.value))
+            return refused("returned-proof")
+        if (dao.repairJournalFor(id) != entry) return refused("journal-after")
+        if (!MediaBatchRuntime.ownsIndexReservation(owner)) return refused("reservation-lost")
         return returned
     }
+
+    /** In-memory stage names/booleans only, no additional provider or Room read. */
+    fun dateDiagnosticState(): String =
+        "journal=${expectedJournal?.stage ?: "NONE"} attempted=${"REINDEX_INTENT" in attemptedStages} returned=${"REINDEX_INTENT" in returnedStages}"
 
     /** Single already-published row update. Keep the durable intent on
      * failure, exception, cancellation or any uncertain readback. Never
      * switch to timestamp mutation or retry. This is opt-in diagnostics only. */
     override suspend fun reindex(expected: RepairFileEvidence): Boolean =
         withContext(Dispatchers.IO) {
-            if (!plan.providerReindex || expected != plan.before) return@withContext false
+            fun refused(reason: String): Boolean {
+                logDateBatchDiagnostic(context) { "port reindex=$reason" }
+                return false
+            }
+            if (!plan.providerReindex || expected != plan.before) return@withContext refused("plan")
             val stage = "REINDEX_INTENT"
-            val before = exactIntent(expected, stage) ?: return@withContext false
+            val before = exactIntent(expected, stage) ?: return@withContext refused("exact-intent")
             if (before != reindexReviewed || before.file != expected ||
                 reindexEvidenceFingerprint(plan, before.inventory, requireNotNull(reindexMetadata).values) !=
-                    reindexFingerprint || !initialReviewCurrent() || !authorized() ||
-                !beginAttempt(stage)) return@withContext false
+                    reindexFingerprint) return@withContext refused("reviewed-evidence")
+            if (!initialReviewCurrent()) return@withContext refused("review")
+            if (!authorized()) return@withContext refused("authorization")
+            if (!beginAttempt(stage)) return@withContext refused("attempt")
             val count = resolver.update(uri, ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }, null, null)
             val immediate = snapshot()
             delay(1_500)
             val settled = snapshot()
-            if (count != 1 || immediate == null || immediate != settled ||
-                immediate.inventory != before.inventory ||
-                !matchesReturnedReindex(plan, reindexFingerprint, immediate.file.generation,
-                    immediate, requireNotNull(reindexMetadata).values, scannerMayBeOutstanding = false) ||
-                !authorized()) return@withContext false
+            if (count != 1) return@withContext refused("provider-count")
+            if (immediate == null) return@withContext refused("immediate-missing")
+            if (immediate != settled) return@withContext refused("settled-drift")
+            if (immediate.inventory != before.inventory) return@withContext refused("inventory")
+            if (!matchesReturnedReindex(plan, reindexFingerprint, immediate.file.generation,
+                    immediate, requireNotNull(reindexMetadata).values, scannerMayBeOutstanding = false))
+                return@withContext refused("returned-proof")
+            if (!authorized()) return@withContext refused("authorization-after")
             returnedReindex = immediate
             returnedStages.add(stage)
             true
