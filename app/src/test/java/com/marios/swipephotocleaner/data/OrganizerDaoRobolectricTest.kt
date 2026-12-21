@@ -1225,16 +1225,46 @@ class OrganizerDaoRobolectricTest {
     }
 
     @Test fun keepDoesNotBlockFolderSortAndUndoRestoresExactKeep() = runBlocking {
-        val uri = "photo-kept"
-        val row = pending(uri)
-        assertTrue(dao.recordDecision(event(uri, "keep"), null))
-        val keep = requireNotNull(dao.latestUndoEvent())
-        assertTrue(dao.recordDecision(event(uri, "folder", row, mode = "pair:1", before = 1, after = 2), row))
-        val move = requireNotNull(dao.latestUndoEvent())
-        assertEquals(row, dao.pendingFor(uri))
-        assertEquals(LocalUndoResult.RESTORED, dao.undoRecorded(move.id, move.identity))
-        assertEquals(keep, dao.latestUndoEvent())
-        assertNotNull(dao.keptFor(uri))
+        for (target in listOf("folder", "trash")) {
+            val uri = "photo-kept-$target"
+            val row = pending(uri).let {
+                if (target == "trash") it.copy(target = "trash", destinationPath = null) else it
+            }
+            assertTrue(dao.recordDecision(event(uri, "keep"), null))
+            val keep = requireNotNull(dao.activeEventFor(uri))
+            val kept = requireNotNull(dao.keptFor(uri))
+            val next = event(uri, target, row, mode = "pair:1", before = 1, after = 2)
+            if (target == "trash") {
+                assertFalse(dao.recordDecision(next.copy(modeKey = null), row))
+                assertFalse(dao.recordDecision(next.copy(modeKey = "keep-trash"), row))
+                assertEquals(keep, dao.activeEventFor(uri))
+                assertEquals(kept, dao.keptFor(uri))
+                assertNull(dao.pendingFor(uri))
+            }
+            assertTrue(dao.recordDecision(next, row))
+            val queued = requireNotNull(dao.activeEventFor(uri))
+            assertEquals(row, dao.pendingFor(uri))
+            assertNull(dao.keptFor(uri))
+            assertEquals(keep.id, dao.predecessorFor(queued.id)?.priorEventId)
+            assertEquals(next.expectedCursor(), dao.progressFor("pair:1"))
+            assertEquals(LocalUndoResult.UNAVAILABLE, dao.undoRecorded(queued.id, "wrong-identity"))
+            assertEquals(row, dao.pendingFor(uri))
+            assertEquals(LocalUndoResult.RESTORED, dao.undoRecorded(queued.id, queued.identity))
+            assertEquals(keep, dao.activeEventFor(uri))
+            assertEquals(kept, dao.keptFor(uri))
+            assertNull(dao.pendingFor(uri))
+            assertEquals(next.previousCursor(), dao.progressFor("pair:1"))
+            if (target == "trash") {
+                assertTrue(dao.recordDecision(next, row))
+                val completed = requireNotNull(dao.activeEventFor(uri))
+                dao.completeVerifiedTrash(uri)
+                assertNull(dao.pendingFor(uri))
+                assertNull(dao.keptFor(uri))
+                assertNull(dao.activeEventFor(uri))
+                assertEquals("processed", dao.eventFor(completed.id)?.state)
+                assertEquals(LocalUndoResult.STALE, dao.undoRecorded(completed.id, completed.identity))
+            }
+        }
     }
 
     @Test fun unavailableNewerUndoCanBeBypassedWithoutConsumingHistory() = runBlocking {

@@ -580,8 +580,9 @@ interface OrganizerDao {
         val sameReview = existing?.takeIf { it.identity == event.identity &&
             it.action in listOf("keep", "defer") }
         // Keep expresses preservation, not completion of folder sorting.
-        // A new folder decision can temporarily supersede it, with exact Undo.
-        val priorKeep = sameReview?.takeIf { it.action == "keep" && event.action in listOf("folder", "defer") &&
+        // An explicit pair decision (including the inspected-photo trash shortcut)
+        // can temporarily supersede it, with exact Undo.
+        val priorKeep = sameReview?.takeIf { it.action == "keep" && event.action in listOf("folder", "defer", "trash") &&
             event.modeKey?.startsWith("pair:") == true &&
             keptFor(uri)?.reviewedAt == it.createdAt }
         if (sameReview != null && priorKeep == null) return false

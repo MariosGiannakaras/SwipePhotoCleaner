@@ -6459,6 +6459,46 @@ class MediaStoreDeviceTest {
                 images.forEach { assertEquals(original[it], hash(it)) }
                 awaitText("Last 7 days")
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
+                // Pair sorting deliberately shows previously kept photos. Seed the
+                // exact prior Keep in Room, then exercise the real shortcut and Undo.
+                val keptPhoto = MediaCatalog(context).loadPhotos().single { it.uri == recent }
+                assertNull(dao.activeEventFor(recent.toString()))
+                assertTrue(dao.recordDecision(DecisionEvent(
+                    photoUri = recent.toString(), identity = keptPhoto.decisionIdentity(), action = "keep",
+                    expectedQueue = null, modeKey = "keep-trash",
+                    previousCaptureMs = null, previousId = null, previousVolume = null,
+                    expectedCaptureMs = null, expectedId = null, expectedVolume = null,
+                    createdAt = System.currentTimeMillis()
+                ), null))
+                val priorKeep = requireNotNull(dao.activeEventFor(recent.toString()))
+                val priorKeptRow = requireNotNull(dao.keptFor(recent.toString()))
+                scenario.recreate()
+                awaitText("Last 7 days")
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
+                assertTrue(device.swipe(centerX, centerY, centerX, centerY, 160))
+                awaitText("Photo information")
+                awaitText("scope_recent_$token.jpg")
+                val keptTrash = awaitNativeAction(device, "photoInfoQueueTrash",
+                    "Queue for trash", enabled = true, minTargetDp = 48)
+                assertTrue(device.click(keptTrash.first, keptTrash.second))
+                awaitText("Sorting completed")
+                val replacement = requireNotNull(dao.activeEventFor(recent.toString()))
+                assertEquals("trash", replacement.action)
+                assertEquals(priorKeep.id, dao.predecessorFor(replacement.id)?.priorEventId)
+                assertEquals("trash", dao.pendingFor(recent.toString())?.target)
+                assertNull(dao.keptFor(recent.toString()))
+                images.forEach { assertEquals(original[it], hash(it)) }
+                scenario.recreate()
+                awaitText("Sorting completed")
+                requireNotNull(device.wait(Until.findObject(By.desc("Undo").enabled(true)), 12_000)).click()
+                awaitText("Last 7 days")
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
+                assertEquals(priorKeep, dao.activeEventFor(recent.toString()))
+                assertEquals(priorKeptRow, dao.keptFor(recent.toString()))
+                assertNull(dao.pendingFor(recent.toString()))
+                images.forEach { assertEquals(original[it], hash(it)) }
+                assertTrue(dao.revisitReview(recent.toString(), priorKeep.identity))
+                assertNull(dao.keptFor(recent.toString()))
                 scenario.recreate()
                 awaitText(album)
                 awaitText("Last 7 days")
