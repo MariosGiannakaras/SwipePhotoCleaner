@@ -23,7 +23,7 @@ import org.robolectric.shadows.ShadowContentResolver
 
 /** Synthetic in-memory provider tests; these are not emulator/real MediaStore evidence. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], shadows = [StorageManagerPermissionShadow::class])
 class MediaCatalogRobolectricTest {
     private val provider = FakeGalleryProvider()
     private var version = "synthetic-db-1"
@@ -31,6 +31,7 @@ class MediaCatalogRobolectricTest {
         { setOf("external_primary", "0123-4567") })
 
     @Before fun register() {
+        StorageManagerPermissionShadow.managerGranted = false
         ShadowContentResolver.registerProviderInternal("media", provider)
     }
 
@@ -233,7 +234,31 @@ class MediaCatalogRobolectricTest {
                 assertEquals(expected, scopedMediaAccess(full, selected, manager))
             }
         provider.photos = emptyList()
-        assertTrue(catalog(RuntimeEnvironment.getApplication()).loadPhotos().isEmpty())
+        val context = RuntimeEnvironment.getApplication()
+        val reader = catalog(context)
+        assertTrue(reader.loadPhotos().isEmpty())
+
+        // Exercise the real scoped policy and collection fence with both
+        // synthetic special-grant states, not only the pure truth table.
+        val app = shadowOf(context)
+        app.denyPermissions(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+        app.grantPermissions(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        assertEquals(MediaAccess.LIMITED, mediaReadAccess(context, MediaKind.PHOTO))
+        StorageManagerPermissionShadow.managerGranted = true
+        try {
+            assertTrue(android.os.Environment.isExternalStorageManager())
+            assertEquals(MediaAccess.DENIED, mediaReadAccess(context, MediaKind.PHOTO))
+            assertEquals(MediaAccess.DENIED, mediaReadAccess(context, MediaKind.VIDEO))
+            assertTrue(runCatching { reader.loadPhotos() }.exceptionOrNull() is IllegalStateException)
+            assertTrue(runCatching { reader.loadVideos() }.exceptionOrNull() is IllegalStateException)
+            app.grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
+            assertEquals(MediaAccess.FULL, mediaReadAccess(context, MediaKind.PHOTO))
+            assertEquals(MediaAccess.DENIED, mediaReadAccess(context, MediaKind.VIDEO))
+            assertTrue(reader.loadPhotos().isEmpty())
+            assertTrue(runCatching { reader.loadVideos() }.exceptionOrNull() is IllegalStateException)
+        } finally {
+            StorageManagerPermissionShadow.managerGranted = false
+        }
     }
 
     @Test fun nullProviderCursorMustNotSilentlyClearGallery() = runBlocking {

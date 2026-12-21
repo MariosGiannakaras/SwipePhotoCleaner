@@ -44,6 +44,10 @@ Reusable, stack-neutral playbook. Apply before a CI-triggering push, PR, workflo
 
 CI #291 stopped before compilation in the primary job: the signed upgrade shell's three installed-version launch arguments remained 25/26/26 even though the filenames, markers and mock package versions had advanced to 26/27. The negative-stage assertions cascaded from the first stale version check. In any release rollover, inspect executable numeric arguments independently of named version constants, artifact names, assertions and documentation. Run the entire positive and negative upgrade chain before dispatch; assert exact ordered observed version/state markers, not merely their count. A host timeout is not a PASS: use an equivalent standard-library-only interpreter environment when startup overhead is the demonstrated cause, preserving exact source/test blobs, per-test deadlines and assertions. Do not retry actual media operations or relax production version checks.
 
+## Platform grant and provider fixture lesson (2026-12-21)
+
+CI #292 exposed 27 dependent JVM failures after adding an Android special-access API not modeled by the pinned synthetic environment. Validate platform API support in the host framework (including static calls and absent storage volumes); model only the OS boundary in test sources, exercise both grant states through real policy and provider code, and retain actual Android grant/revoke verification. Do not change production access policy to satisfy a mock. A separate duplicate scan assertion omitted its rejected-row reasons: acquire fresh authoritative test state after actual permission transitions, preserve original fixture identities and independent byte witnesses, and report bounded reason counts for each failure stage. Do not infer transient failures or relax full-set verification from an aggregate skip count.
+
 ## SwipePhotoCleaner local entry point
 
 Run on a complete, committed checkout with the workflow-pinned Python/Pillow, Bash and Git:

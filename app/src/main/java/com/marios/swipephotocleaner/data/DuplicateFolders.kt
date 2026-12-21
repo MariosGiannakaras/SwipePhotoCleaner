@@ -157,7 +157,7 @@ fun duplicateFolderPairs(groups: List<SimilarityGroup>, anchor: DuplicateAlbum? 
 data class DuplicateFolderScan(val groups: List<SimilarityGroup>, val skipped: Int,
     val reused: Int = 0, val cacheUnavailable: Boolean = false,
     val scopeCount: Int? = null, val candidateCount: Int? = null,
-    // Bounded, non-identifying reason counts for exact-set verification.
+    // Bounded, non-identifying reason counts for hashing and exact-set verification.
     internal val verificationFailures: Map<String, Int> = emptyMap(),
     // Exact row identities for incomplete evidence; older synthetic callers
     // may omit this and the combined pipeline then treats skipped kinds as unknown.
@@ -206,11 +206,14 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
         var fullReads = 0
         var verificationOpens = 0
         var verificationFullReads = 0
+        val verificationFailures = linkedMapOf<String, Int>()
         progress(DuplicateScanProgress(DuplicateScanStage.HASHING, 0, candidates.size))
         candidates.forEachIndexed { index, photo ->
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            var failureStage = "hash-provider-before"
             try {
                 check(catalog.matchesCurrent(photo))
+                failureStage = "hash-original-unreadable-or-unstable"
                 digestOpens++
                 val original = requireNotNull(readOriginalDigest(context.contentResolver, photo, buffer) { key ->
                     if (mode != ScanCacheMode.REUSE || cache == null || cacheUnavailable) null
@@ -218,7 +221,9 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
                     catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                     catch (_: Exception) { cacheUnavailable = true; null }
                 })
+                failureStage = "hash-provider-after"
                 check(catalog.matchesCurrent(photo))
+                failureStage = "hash-record-exception"
                 if (original.reused) reused++ else fullReads++
                 if (original.key != null && cache != null && !cacheUnavailable) try {
                     cache.save(CachedOriginalDigest(original.key, original.sha256))
@@ -227,7 +232,10 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
                 observedDigests[photo.uri] = original
                 byHash.getOrPut(photo.size to original.sha256) { mutableListOf() }.add(photo)
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Exception) { unverified += photo }
+            catch (_: Exception) {
+                unverified += photo
+                verificationFailures[failureStage] = (verificationFailures[failureStage] ?: 0) + 1
+            }
             if (index % 16 == 15 || index == candidates.lastIndex)
                 progress(DuplicateScanProgress(DuplicateScanStage.HASHING, index + 1, candidates.size))
         }
@@ -237,7 +245,6 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
         val matchedBuckets = byHash.values.filter { it.size > 1 }
         val verifyTotal = matchedBuckets.sumOf { it.size }
         var verifiedChecks = 0
-        val verificationFailures = linkedMapOf<String, Int>()
         progress(DuplicateScanProgress(DuplicateScanStage.VERIFYING, 0, verifyTotal))
         for (bucket in matchedBuckets) {
             var valid = true

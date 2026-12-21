@@ -116,14 +116,29 @@ class SimilarityDeviceTest {
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_MEDIA_LOCATION)
             assertEquals(android.content.pm.PackageManager.PERMISSION_GRANTED,
                 context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION))
-            val input = photoInput + videoInput
+            // A real permission transition invalidates the old gallery revision
+            // in production. Capture a new authoritative snapshot for the
+            // positive test, retaining the exact original fixture incarnations.
+            val oldInput = (photoInput + videoInput).associateBy { it.uri }
+            val input = (catalog.loadPhotos() + catalog.loadVideos()).filter { it.uri in created }
+            assertEquals(created.keys, input.map { it.uri }.toSet())
             for (media in input) {
+                val old = oldInput.getValue(media.uri)
+                assertEquals(old.volume, media.volume)
+                assertEquals(old.path, media.path)
+                assertEquals(old.name, media.name)
+                assertEquals(old.databaseVersion, media.databaseVersion)
+                assertEquals(old.addedGeneration, media.addedGeneration)
+                assertTrue(media.hasDecisionIdentity())
                 val expected = created.getValue(media.uri)
                 assertEquals(expected.first, media.size)
                 assertEquals(expected.second, hashOriginalMedia(resolver, media))
+                assertTrue("Fresh fixture row changed before scan: ${media.kind}", catalog.matchesCurrent(media))
             }
             val scanned = scanDuplicateFolders(context, input) { }
-            assertEquals(0, scanned.skipped)
+            assertEquals("Foreign original scan skipped rows: reasons=${scanned.verificationFailures}; " +
+                "kinds=${scanned.unverified.groupingBy { it.kind }.eachCount()}; work=${scanned.work}",
+                0, scanned.skipped)
             val sets = exactDuplicateSets(scanned.groups)
             assertEquals(setOf(setOf(a, copy), setOf(video, videoCopy)),
                 sets.map { it.copies.map { media -> media.uri }.toSet() }.toSet())
@@ -131,7 +146,7 @@ class SimilarityDeviceTest {
                 mapOf(SimilarityKind.EXACT to listOf(setOf(a, copy), setOf(video, videoCopy))))
             val plan = DuplicateKeepPlan(sets, setOf(a.toString(), video.toString()))
             assertTrue(verifyExactDuplicatePlan(resolver, plan))
-            val visuallyEqualButDifferent = ExactDuplicateSet(photoInput.filter { it.uri in setOf(a, metadataOnly) })
+            val visuallyEqualButDifferent = ExactDuplicateSet(input.filter { it.uri in setOf(a, metadataOnly) })
             assertFalse(verifyExactDuplicatePlan(resolver,
                 DuplicateKeepPlan(listOf(visuallyEqualButDifferent), setOf(a.toString()))))
             for (media in input) assertEquals(created.getValue(media.uri).second, hashOriginalMedia(resolver, media))

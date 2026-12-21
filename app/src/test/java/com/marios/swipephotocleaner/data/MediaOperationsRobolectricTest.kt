@@ -33,7 +33,7 @@ import java.security.MessageDigest
  * Approvals are simulated as already granted; actual Android consent requires M06 emulator.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], shadows = [StorageManagerPermissionShadow::class])
 class MediaOperationsRobolectricTest {
     private lateinit var context: Context
     private lateinit var database: AppDatabase
@@ -41,6 +41,7 @@ class MediaOperationsRobolectricTest {
     private val disposable = mutableListOf<File>()
 
     @Before fun prepare() {
+        StorageManagerPermissionShadow.managerGranted = false
         context = RuntimeEnvironment.getApplication()
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
         assertEquals(PackageManager.PERMISSION_GRANTED,
@@ -645,6 +646,25 @@ class MediaOperationsRobolectricTest {
         assertArrayEquals(sourceBytes, source.file.readBytes())
         assertArrayEquals(existingBytes, existing.file.readBytes())
         assertEquals(0, provider.updateCount)
+        // The same scope must remain non-authorizing with broad manager
+        // access, even if the mock provider still exposes its rows.
+        StorageManagerPermissionShadow.managerGranted = true
+        try {
+            assertEquals(MediaAccess.DENIED, mediaReadAccess(context, MediaKind.PHOTO))
+            val current = requireNotNull(database.dao().pendingFor(item.photoUri))
+            val ops = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
+            assertTrue(runCatching { ops.prepareConsentRequest(listOf(current), false, current.destinationPath) }
+                .exceptionOrNull()?.message.orEmpty().contains("Full photo access is required"))
+            val refused = ops.executeAfterConsent(listOf(current), false)
+            assertEquals(0, refused.completed)
+            assertTrue(refused.lastError.orEmpty().contains("Full photo access is required"))
+            assertNotNull(database.dao().pendingFor(item.photoUri))
+            assertEquals(0, provider.updateCount)
+            assertArrayEquals(sourceBytes, source.file.readBytes())
+            assertArrayEquals(existingBytes, existing.file.readBytes())
+        } finally {
+            StorageManagerPermissionShadow.managerGranted = false
+        }
     }
 
     @Test fun fullAccessLossAtDurableBoundaryReleasesJournalWithoutWrite() = runBlocking {
