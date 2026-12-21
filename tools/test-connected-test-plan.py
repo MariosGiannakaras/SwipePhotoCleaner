@@ -77,7 +77,8 @@ class ConnectedPlanTest(unittest.TestCase):
     def test_screen_partition(self):
         a, b, c = (set(screen_shard(self.screens, lane)) for lane in LANES)
         self.assertFalse(c)
-        self.assertEqual(len(a), 106)
+        self.assertEqual(len(a), 107)
+        self.assertIn("settings-all-files-access", a)
         self.assertTrue({
             "appearance-sort-date-menu-light",
             "appearance-sort-media-menu-light",

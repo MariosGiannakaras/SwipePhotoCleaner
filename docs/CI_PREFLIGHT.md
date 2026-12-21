@@ -48,6 +48,10 @@ CI #291 stopped before compilation in the primary job: the signed upgrade shell'
 
 CI #292 exposed 27 dependent JVM failures after adding an Android special-access API not modeled by the pinned synthetic environment. Validate platform API support in the host framework (including static calls and absent storage volumes); model only the OS boundary in test sources, exercise both grant states through real policy and provider code, and retain actual Android grant/revoke verification. Do not change production access policy to satisfy a mock. A separate duplicate scan assertion omitted its rejected-row reasons: acquire fresh authoritative test state after actual permission transitions, preserve original fixture identities and independent byte witnesses, and report bounded reason counts for each failure stage. Do not infer transient failures or relax full-set verification from an aggregate skip count.
 
+## Native accessibility label and evidence inventory lesson (2026-12-21)
+
+CI #293 found a tagged Compose TextButton whose native parent text was null. When testing a tagged action, verify the label on that exact fresh native node or a visible geometrically associated nonclickable descendant, not arbitrary matching window text. Require enabled, clickable, in-bounds state and observe the actual resulting destination after a single input. Do not equate missing parent text with a broken control or weaken the intended label assertion. Add changed-control capture identities to the exact inventory and its independent shard assertions together; test strict missing/duplicate rejection and dynamic diagnostic counts.
+
 ## SwipePhotoCleaner local entry point
 
 Run on a complete, committed checkout with the workflow-pinned Python/Pillow, Bash and Git:

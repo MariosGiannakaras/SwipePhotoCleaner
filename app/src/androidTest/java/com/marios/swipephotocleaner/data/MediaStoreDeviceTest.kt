@@ -7661,14 +7661,26 @@ class MediaStoreDeviceTest {
             assertEquals("Build ${packageInfo.longVersionCode}", buildNode.text)
             assertFalse("Ordinary connected tests must not inherit broad storage access",
                 android.os.Environment.isExternalStorageManager())
-            val allFilesAction = findVisibleListNode(device, "settingsList",
+            // Compose can export a TextButton's label as a visible child of
+            // the tagged native action, not as UiObject2.text on the parent.
+            findVisibleListNode(device, "settingsList",
                 By.res("manageAllFilesSettings"), "Optional all files access")
-            assertEquals("Allow all files access", allFilesAction.text)
-            allFilesAction.click()
+            assertEquals("Not allowed", findVisibleListNode(device, "settingsList",
+                By.res("manageAllFilesState"), "Actual optional access state").text)
+            awaitNativeAction(device, "manageAllFilesSettings",
+                "Allow all files access", enabled = true, minTargetDp = 48, stableForMs = 300)
+            captureVisualEvidence("settings-all-files-access")
+            val (allFilesX, allFilesY) = awaitNativeAction(device, "manageAllFilesSettings",
+                "Allow all files access", enabled = true, minTargetDp = 48, stableForMs = 300)
+            assertTrue(device.click(allFilesX, allFilesY))
             assertTrue("All files access must open native Android Settings",
                 device.wait(Until.hasObject(By.pkg("com.android.settings")), 12_000) == true)
-            device.pressBack()
+            assertEquals("Native Settings must be the foreground package",
+                "com.android.settings", device.currentPackageName)
+            assertTrue(device.pressKeyCode(android.view.KeyEvent.KEYCODE_BACK))
             assertNotNull(device.wait(Until.findObject(By.res("settingsList")), 12_000))
+            assertFalse("Opening Settings alone must not grant access",
+                android.os.Environment.isExternalStorageManager())
             assertEquals("Not allowed", findVisibleListNode(device, "settingsList",
                 By.res("manageAllFilesState"), "Actual optional access state").text)
             findVisibleListNode(device, "settingsList", By.text("Manage access"), "Manage access").click()
