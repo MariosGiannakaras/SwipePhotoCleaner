@@ -16,6 +16,8 @@ Exact [CI #298](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/r
 
 Safety: do not infer completion from the quiet witness. The immediate returned provider row must equal all reviewed fields except intended capture and generation; later row drift is fatal, not a new baseline. Direct physical path and returned row remain exact; ctime alone may reset the observation clock. Once a full evidence read fails, stop and retain the journal; no repeated provider write or successful later substitution. Exact byte equality and final independent proof are unchanged. The viewport command only returns synthetic owner-verified identity and original bytes hash; nonzero exit supplied no usable result. Its strictly bounded fresh observations do not accept mismatching output or replay any operation. The old recovery-restart and launcher failures were not reproduced; #298 current direct recovery proof PASS, earlier individual cause unknown.
 
+Local follow-up for correction source `02ed04a5e477f29d87124f4faadb427538d51260`: nine changed blobs read back and 19 structural checks; four extracted helper/test snippets matched lengths and FNV-1a checksums 4fda91c8, 14d40d99, e55a6b80, 8dbc36de. Actual isolated kotlinc/java execution PASS eight quiet-witness assertions; isolated Python unittest PASS one test covering exact read-only client exit recovery/exhaustion and refusal of unrelated errors/timeout/malformed or mismatching evidence. No full checkout or Android toolchain, so integrated compile, JVM, native and visual gates remain pending. A quiet witness is not a successful repair. No relaxation, release or user action.
+
 
 ## 2026-12-22 — #297 two open evidence failures
 
