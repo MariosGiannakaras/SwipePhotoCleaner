@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-22 #299 independent whole-app audit PASS, 10/12, Phase 4/4.** Fresh full production source coverage and chained matrix completed (129 production/config/resource/text files; separate fixture code/config/README reviewed), exact source `893c098f9d0771592348ddc733e92386c19660f9`. All nine required jobs SUCCESS, 218 JVM +74 regular native, all nine recovery stages, selected Date/Burst/reindex native acceptance, 329 actual visual captures reviewed, all 48 matched viewports unchanged. Re-read run/job evidence and critical logs; no new actionable finding. Both complete recursive trees 324 blobs each, only AUDIT.md/STATUS.md changed (11 ahead/0 behind pre-checkpoint). M09/M10 complete; all audit directives accepted. Known low launch transient contrast, isolated fixture inset and physical Samsung/third-party limitations remain. Latest published v0.1.25 pinned digest matches; candidate v0.1.26/code27/schema20, candidate tag absent, Build APK active, previous ci-release ancestor, no active runs/open PRs. Next deliberate exact-main ci-release fast-forward after final readback; actual signed build/install/upgrade and publication M11/M12 still pending. No new test execution, APK or user action.
+
 **ACTIVE — 2026-12-22 Phase 3 fresh audit checkpoint 8, 8/12 (final reconciliation pending).** Completed OrganizerViewModel and Screens. All 103 production Kotlin files and 18 resource XMLs reviewed, plus five other manifest/build files and three bundled text assets (129 complete files). No new substantiated blocker in reviewed source. M09 source coverage complete; finish final independent acceptance and M10 exact CI/evidence reconciliation before any gate promotion. No code/test/build changes, fresh runtime execution, release dispatch or APK. No user action.
 
 **ACTIVE — 2026-12-22 Phase 3 fresh audit checkpoint 7, 8/12 (M09 incomplete).** Completed MainActivity and PhotoWidgets; targeted inspected-photo shortcut chain through Screens and OrganizerViewModel reviewed. Cumulative 127 complete files, including 101/103 production Kotlin and all 18 resource XMLs. No new substantiated blocker in reviewed scope; partial caller slices not counted. Remaining complete source owners: OrganizerViewModel and Screens; finish unreviewed ranges and chained workflow audit, then M10 evidence reconciliation. Tested source unchanged, no new runtime tests/CI or APK. No user action.
@@ -630,8 +632,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
 | M07 | 2/4 | All current screens and required UI states captured and visually reviewed | [x] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
