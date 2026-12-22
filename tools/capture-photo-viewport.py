@@ -57,6 +57,24 @@ def fixture(method, arg):
     return bundle(shell('content', 'call', '--uri', 'content://' + FIXTURE, '--method', method, '--arg', arg))
 
 
+def verify_viewport(uri):
+    # The fixture provider's verifyViewport branch is read-only and hashes
+    # the exact synthetic original. #298's adb content client exited 139.
+    # A failed client has supplied NO observation: consume a bounded fresh
+    # read-only observation, never repeat create/cleanup/input or accept
+    # invalid/different returned data. Same policy as hierarchy observation.
+    for attempt in range(3):
+        try:
+            return fixture('verifyViewport', uri)
+        except subprocess.CalledProcessError as error:
+            if error.returncode not in (134, 139):
+                raise
+            print(f'D23_VIEWPORT_FIXTURE_PROCESS_EXIT attempt={attempt+1}/3 code={error.returncode}', flush=True)
+            if attempt == 2:
+                raise RuntimeError('No valid fresh viewport fixture observation after three attempts') from error
+            time.sleep(.25)
+
+
 def digest(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
@@ -391,8 +409,8 @@ def record_version(apk, version, fixtures, output, profile, baseline_records=Non
         photo, video = fixtures[shape]
         select_scope(photo['path'])
         # Both package builds use the same persistent fixture UID and bytes.
-        require(fixture('verifyViewport', photo['uri']) == photo, 'Photo fixture changed before capture')
-        require(fixture('verifyViewport', video['uri']) == video, 'Video fixture changed before capture')
+        require(verify_viewport(photo['uri']) == photo, 'Photo fixture changed before capture')
+        require(verify_viewport(video['uri']) == video, 'Video fixture changed before capture')
         meta = dict(uri=photo['uri'], width=int(photo['width']), height=int(photo['height']),
                     version=version, mode=mode, media_type=media, scope=photo['path'],
                     fixture_sha256=photo['sha256'], pattern=photo['pattern'],
@@ -404,8 +422,8 @@ def record_version(apk, version, fixtures, output, profile, baseline_records=Non
         require(environment(*config) == {key: meta[key] for key in ('density', 'font_scale', 'night', 'access', 'insets')}, 'Configuration changed during capture')
         # Re-read identity/settings after the actual stable pixels, before recording.
         require(package_version() == (version, '0.1.' + str(version-1)), 'Package changed during capture')
-        require(fixture('verifyViewport', photo['uri']) == photo, 'Photo changed during capture')
-        require(fixture('verifyViewport', video['uri']) == video, 'Video changed during capture')
+        require(verify_viewport(photo['uri']) == photo, 'Photo changed during capture')
+        require(verify_viewport(video['uri']) == video, 'Video changed during capture')
         name = f'{density}-{font}-{int(night)}-{mode}-{media}-{shape}'
         case = output / str(version) / name
         case.mkdir(parents=True, exist_ok=False)
@@ -459,7 +477,7 @@ def main():
         created.append(video['uri'])
         photo = fixture('createViewport', shape)
         created.append(photo['uri'])
-        fixtures[shape] = (fixture('verifyViewport', photo['uri']), fixture('verifyViewport', video['uri']))
+        fixtures[shape] = (verify_viewport(photo['uri']), verify_viewport(video['uri']))
         require(fixtures[shape][0]['sha256'] == photo['sha256'] and fixtures[shape][1]['sha256'] == video['sha256'], 'Fixture creation/readback mismatch')
     try:
         baseline = record_version(args.baseline, 26, fixtures, args.output, args.profile)

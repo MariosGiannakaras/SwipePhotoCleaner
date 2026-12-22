@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.data
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.system.Os
 import android.system.OsConstants
@@ -10,6 +11,7 @@ import android.system.StructStat
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.dateRefreshJpegName
 import com.marios.swipephotocleaner.core.RepairFileEvidence
+import com.marios.swipephotocleaner.core.awaitReindexQuietWitness
 import com.marios.swipephotocleaner.core.mediaStoreSecondsToMillis
 import java.io.File
 import java.io.FileDescriptor
@@ -18,6 +20,8 @@ import java.io.InputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -78,6 +82,66 @@ internal class RepairEvidenceReader(private val context: Context) {
                 row.mime, row.version, row.addedGeneration, row.generation, row.addedMs,
                 row.rawCaptureMs?.takeIf { it > 0L }, row.modifiedMs, row.size,
                 initial.st_dev, initial.st_ino, mtime, original).takeIf { it.valid() } ?: refused("invalid-evidence")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            refused("exception-" + failure.javaClass.simpleName)
+        }
+    }
+
+    /** Capture the exact returned provider generation immediately after the
+     * single update, before hashing. Provider-side filesystem bookkeeping
+     * may still change ctime: #298 failed final-stat-changed inside the first
+     * complete read. Observe a bounded quiet interval before starting the
+     * two complete independent snapshots. Never adopt another generation,
+     * a different physical file, changed mtime/mode or a failed observation.
+     * This is not a successful readback; caller must still prove every byte,
+     * metadata field, inventory and durable returned generation. */
+    internal suspend fun awaitReindexReadiness(uri: Uri, expected: RepairFileEvidence,
+        targetCaptureMs: Long, onRefusal: (String) -> Unit = {}): Long? = withContext(Dispatchers.IO) {
+        fun refused(reason: String): Long? {
+            onRefusal(reason)
+            return null
+        }
+        try {
+            currentCoroutineContext().ensureActive()
+            if (uri.toString() != expected.uri || !expected.valid() ||
+                mediaReadAccess(context, MediaKind.PHOTO) != MediaAccess.FULL)
+                return@withContext refused("access-or-identity")
+            val returned = readRow(uri) ?: return@withContext refused("return-row")
+            val exact = Row(expected.rowId, expected.volume, expected.folder, expected.name,
+                expected.absolutePath, expected.mime, expected.version, expected.addedGeneration,
+                returned.generation, expected.addedMs, targetCaptureMs, expected.modifiedMs, expected.size)
+            if (returned != exact || returned.generation < expected.generation)
+                return@withContext refused("return-row-changed")
+            val path = File(expected.absolutePath)
+            var immutableStat: Triple<Int, Long, Long>? = null
+            var reason = "quiet-budget"
+            val quiet = withTimeoutOrNull(5_500L) {
+                awaitReindexQuietWitness(nowMs = SystemClock::elapsedRealtime, pause = { delay(250L) }) {
+                    currentCoroutineContext().ensureActive()
+                    if (mediaReadAccess(context, MediaKind.PHOTO) != MediaAccess.FULL || readRow(uri) != returned) {
+                        reason = "return-row-or-access-changed"
+                        return@awaitReindexQuietWitness null
+                    }
+                    val stat = Os.stat(expected.absolutePath)
+                    if (!regular(stat, expected.size) || stat.st_dev != expected.device ||
+                        stat.st_ino != expected.inode || path.canonicalPath != expected.absolutePath ||
+                        path.lastModified() != expected.mtimeMs || expected.mtimeMs / 1000L != stat.st_mtime) {
+                        reason = "physical-identity-changed"
+                        return@awaitReindexQuietWitness null
+                    }
+                    val immutable = Triple(stat.st_mode, stat.st_mtim.tv_sec, stat.st_mtim.tv_nsec)
+                    if (immutableStat == null) immutableStat = immutable
+                    if (immutableStat != immutable) {
+                        reason = "physical-mode-or-mtime-changed"
+                        return@awaitReindexQuietWitness null
+                    }
+                    stat.st_ctim.tv_sec to stat.st_ctim.tv_nsec
+                }
+            } == true
+            if (!quiet) return@withContext refused(reason)
+            returned.generation
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {

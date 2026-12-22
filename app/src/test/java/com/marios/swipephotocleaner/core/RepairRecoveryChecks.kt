@@ -116,6 +116,23 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
     checkEqual(false, validReindexEvidenceFingerprint(null))
     checkEqual(false, validReindexEvidenceFingerprint("v2:" + digest.substring(3)))
     checkEqual(false, validReindexEvidenceFingerprint("v1:" + "g".repeat(64)))
+    // Deterministic time/witness tests inside the existing exact test identity.
+    // Only the allowed ctime witness may change; a missing/invalid identity
+    // terminates the observation, and no late success crosses the budget.
+    suspend fun quiet(samples: List<Pair<Long, String?>>): Boolean {
+        var index = 0
+        return awaitReindexQuietWitness(nowMs = { samples[index].first },
+            pause = { index++ }, observe = { samples[index].second })
+    }
+    checkEqual(true, quiet(listOf(0L to "a", 750L to "a", 1_500L to "a")))
+    checkEqual(true, quiet(listOf(0L to "a", 1_000L to "b", 2_000L to "b", 2_500L to "b")))
+    checkEqual(false, quiet(listOf(0L to "a", 1_000L to null)))
+    checkEqual(false, quiet(listOf(0L to null)))
+    checkEqual(false, quiet(listOf(0L to "a", 5_001L to "a")))
+    checkEqual(false, quiet(listOf(0L to "a", 1_000L to "b", 2_000L to "c",
+        3_000L to "d", 4_000L to "e", 5_000L to "f", 5_250L to "f")))
+    checkEqual(false, quiet(listOf(100L to "a", 99L to "a")))
+    checkEqual(false, quiet(List(21) { it * 100L to if (it % 2 == 0) "a" else "b" }))
     val returned = initial.copy(file = original.copy(captureMs = reindex.targetCaptureMs, generation = 15))
     fun matches(plan: RepairRecoveryPlan = reindex, hash: String? = digest, generation: Long? = 15,
         observation: RepairSnapshot? = returned, fields: Map<String, String?>? = metadata,

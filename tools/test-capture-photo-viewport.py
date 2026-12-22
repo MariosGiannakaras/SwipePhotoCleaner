@@ -113,6 +113,35 @@ class DriverTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 d.bundle(value)
 
+    def test_fixture_verification_observes_only_after_known_client_exit(self):
+        uri = "content://media/external_primary/video/media/23"
+        expected = {"uri": uri, "sha256": "a" * 64}
+        def crash(code):
+            return subprocess.CalledProcessError(code, ["adb", "shell", "content", "call"])
+        with patch.object(d, 'fixture', side_effect=[crash(139), crash(134), expected]) as fixture, \
+             patch.object(d.time, 'sleep') as sleep:
+            self.assertEqual(d.verify_viewport(uri), expected)
+            self.assertEqual([call.args for call in fixture.call_args_list],
+                             [('verifyViewport', uri)] * 3)
+            self.assertEqual(sleep.call_count, 2)
+        with patch.object(d, 'fixture', side_effect=[crash(139), crash(139), crash(134)]) as fixture, \
+             patch.object(d.time, 'sleep'):
+            with self.assertRaisesRegex(RuntimeError, 'No valid fresh viewport fixture observation'):
+                d.verify_viewport(uri)
+            self.assertEqual(fixture.call_count, 3)
+        for error in (crash(1), RuntimeError('Invalid fixture response'),
+                      subprocess.TimeoutExpired('adb', 30)):
+            with self.subTest(error=error), patch.object(d, 'fixture', side_effect=error) as fixture, \
+                 patch.object(d.time, 'sleep') as sleep:
+                with self.assertRaises(type(error)):
+                    d.verify_viewport(uri)
+                fixture.assert_called_once_with('verifyViewport', uri)
+                sleep.assert_not_called()
+        # A returned mismatch remains a mismatch; no second read to seek a match.
+        with patch.object(d, 'fixture', return_value={'uri': uri, 'sha256': 'changed'}) as fixture:
+            self.assertNotEqual(d.verify_viewport(uri), expected)
+            fixture.assert_called_once_with('verifyViewport', uri)
+
     def test_insets_require_unique_visible_bars(self):
         a = 'InsetsSource id=1 type=statusBars frame=[0,0][1080,63] visible=true'
         b = 'InsetsSource id=2 type=navigationBars frame=[0,2337][1080,2400] visible=true'

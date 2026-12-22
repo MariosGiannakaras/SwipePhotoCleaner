@@ -58,3 +58,29 @@ internal fun matchesReturnedReindex(plan: RepairRecoveryPlan, fingerprint: Strin
         return false
     return reindexEvidenceFingerprint(plan, observed.inventory, metadata) == fingerprint
 }
+
+/** Bounded, read-only observation of the post-return filesystem witness.
+ * Null is a failed identity/access/row observation, never a retry. Only
+ * change of the explicitly permitted witness resets the quiet interval.
+ * A quiet interval is not hash evidence or authorization for any write. */
+internal suspend fun <T : Any> awaitReindexQuietWitness(nowMs: () -> Long,
+    pause: suspend () -> Unit, observe: suspend () -> T?): Boolean {
+    val started = nowMs()
+    var witness = observe() ?: return false
+    var last = nowMs()
+    if (last < started || last - started >= 5_000L) return false
+    var stableSince = last
+    repeat(20) {
+        pause()
+        val current = observe() ?: return false
+        val now = nowMs()
+        if (now < last || now - started > 5_000L) return false
+        if (current != witness) {
+            witness = current
+            stableSince = now
+        }
+        if (now - stableSince >= 1_500L) return true
+        last = now
+    }
+    return false
+}

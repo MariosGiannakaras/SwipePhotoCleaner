@@ -365,18 +365,22 @@ internal class RepairAndroidPort(
             val count = resolver.update(uri, ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }, null, null)
-            val immediate = snapshot()
+            if (count != 1) return@withContext refused("provider-count")
+            val generation = RepairEvidenceReader(context).awaitReindexReadiness(
+                uri, expected, requireNotNull(plan.targetCaptureMs)) { reason ->
+                logDateBatchDiagnostic(context) { "port readiness=$reason" }
+            } ?: return@withContext refused("return-not-quiet")
+            if (!authorized()) return@withContext refused("authorization-before-proof")
+            val first = snapshot() ?: return@withContext refused("first-proof-missing")
+            if (first.inventory != before.inventory) return@withContext refused("inventory")
+            if (!matchesReturnedReindex(plan, reindexFingerprint, generation,
+                    first, requireNotNull(reindexMetadata).values, scannerMayBeOutstanding = false))
+                return@withContext refused("returned-proof")
             delay(1_500)
             val settled = snapshot()
-            if (count != 1) return@withContext refused("provider-count")
-            if (immediate == null) return@withContext refused("immediate-missing")
-            if (immediate != settled) return@withContext refused("settled-drift")
-            if (immediate.inventory != before.inventory) return@withContext refused("inventory")
-            if (!matchesReturnedReindex(plan, reindexFingerprint, immediate.file.generation,
-                    immediate, requireNotNull(reindexMetadata).values, scannerMayBeOutstanding = false))
-                return@withContext refused("returned-proof")
+            if (first != settled) return@withContext refused("settled-drift")
             if (!authorized()) return@withContext refused("authorization-after")
-            returnedReindex = immediate
+            returnedReindex = first
             returnedStages.add(stage)
             true
         }
