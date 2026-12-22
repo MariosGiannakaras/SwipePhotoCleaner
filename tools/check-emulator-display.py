@@ -10,6 +10,7 @@ from io import BytesIO
 import subprocess
 import re
 import time
+import xml.etree.ElementTree as ET
 
 from PIL import Image
 from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES, MAX_SOURCE_PIXELS
@@ -113,12 +114,62 @@ def launcher_signature(windows, dispatcher, package, launcher_pid, systemui_pid)
     return focus[1], entry, launcher_pid, systemui_pid
 
 
-def wait_for_launcher_ready(seconds=90, stable_seconds=8):
+PIXEL_LAUNCHER = "com.google.android.apps.nexuslauncher"
+LAUNCHER_MENU_LABELS = frozenset(("Wallpaper & style", "Widgets", "Apps list", "Home settings"))
+
+
+def launcher_menu_signature(windows, dispatcher, package):
+    if package != PIXEL_LAUNCHER or "Application Not Responding:" in windows:
+        return None
+    focus = re.search(r"(?m)^\s*mCurrentFocus=(Window\{[^\r\n}]+ u0 " +
+                      re.escape(package) + r"\})\s*$", windows)
+    if not focus:
+        return None
+    entry = focused_window_entry(dispatcher, re.escape(package) + r"(?:['\s}\]]|$)")
+    return (focus[1], entry) if entry is not None else None
+
+
+def exact_launcher_menu(xml, package):
+    if package != PIXEL_LAUNCHER or len(xml) > 1024 * 1024:
+        return False
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return False
+    labels = [node.get("text") or node.get("content-desc") for node in root.iter("node")
+              if node.get("package") == package and node.get("enabled") == "true"]
+    return all(labels.count(label) == 1 for label in LAUNCHER_MENU_LABELS)
+
+
+def dismiss_observed_launcher_menu(signature, package):
+    # Only the observed stock HOME context menu, not an ANR or consent.
+    # Fresh hierarchy and unchanged live focus are prerequisites.
+    path = "/data/local/tmp/spc-launcher-menu.xml"
+    try:
+        adb("shell", "rm", "-f", path)
+        adb("shell", "uiautomator", "dump", path, timeout=15)
+        xml = adb("shell", "cat", path)
+        if not exact_launcher_menu(xml, package):
+            return False
+        windows = adb("shell", "dumpsys", "window").decode(errors="replace")
+        dispatcher = adb("shell", "dumpsys", "input").decode(errors="replace")
+        if launcher_menu_signature(windows, dispatcher, package) != signature:
+            return False
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    # Failed delivery is fatal, never retry input.
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    print("M07_LAUNCHER_MENU_DISMISSED exact_stock_menu=true single_back=true", flush=True)
+    return True
+
+
+def wait_for_launcher_ready(seconds=90, stable_seconds=8, allow_menu_dismissal=False):
     package = resolve_home_package(adb("shell", "cmd", "package", "resolve-activity", "--brief",
         "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME").decode())
     deadline = time.monotonic() + seconds
     previous = None
     stable_since = None
+    menu_checked = False
     while True:
         windows = adb("shell", "dumpsys", "window").decode(errors="replace")
         dispatcher = adb("shell", "dumpsys", "input").decode(errors="replace")
@@ -129,6 +180,11 @@ def wait_for_launcher_ready(seconds=90, stable_seconds=8):
             except subprocess.CalledProcessError:
                 pids.append("")
         signature = launcher_signature(windows, dispatcher, package, *pids)
+        if signature is None and allow_menu_dismissal and not menu_checked:
+            menu = launcher_menu_signature(windows, dispatcher, package)
+            if menu is not None:
+                menu_checked = True
+                dismiss_observed_launcher_menu(menu, package)
         now = time.monotonic()
         if signature is None:
             stable_since = None
@@ -224,7 +280,9 @@ def probe(fixture_apk=None):
     try:
         # Before any fixture launch/input, let Android complete the REAL
         # launcher first-window boot. No retry, force-close or ANR dismissal.
-        wait_for_launcher_ready()
+        # Only the exact stock HOME context menu may be closed once before
+        # fixture installation. All original readiness checks still apply.
+        wait_for_launcher_ready(allow_menu_dismissal=True)
         if fixture_apk is not None:
             adb("install", "-r", fixture_apk, timeout=60)
         adb("shell", "am", "force-stop", PACKAGE)

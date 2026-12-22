@@ -92,6 +92,60 @@ class DisplayProbeTest(unittest.TestCase):
         self.assertEqual(sum(call.args == ("shell", "dumpsys", "window") for call in adb.call_args_list), 5)
         self.assertFalse(any(call.args[:2] in (("shell", "am"), ("shell", "input")) for call in adb.call_args_list))
 
+    def test_exact_stock_menu_can_be_closed_once_but_other_modals_cannot(self):
+        pkg = probe.PIXEL_LAUNCHER
+        window = f"mCurrentFocus=Window{{c6c0f67 u0 {pkg}}}"
+        dispatcher = focused_dump(pkg).decode()
+        signature = probe.launcher_menu_signature(window, dispatcher, pkg)
+        self.assertIsNotNone(signature)
+        self.assertIsNone(probe.launcher_menu_signature(window, focused_dump(pkg, display=1).decode(), pkg))
+        self.assertIsNone(probe.launcher_menu_signature(window, focused_dump(pkg, frozen=True).decode(), pkg))
+        self.assertIsNone(probe.launcher_menu_signature(window, dispatcher, "other"))
+        self.assertIsNone(probe.launcher_menu_signature(window + "\nmCurrentFocus=Application Not Responding:", dispatcher, pkg))
+        xml = ('<hierarchy>' + ''.join(
+            f'<node package="{pkg}" enabled="true" text="{label.replace("&", "&amp;")}" />'
+            for label in sorted(probe.LAUNCHER_MENU_LABELS)) + '</hierarchy>').encode()
+        self.assertTrue(probe.exact_launcher_menu(xml, pkg))
+        for bad in (b"<hierarchy>", xml.replace(b"Widgets", b"Cancel"),
+                    xml.replace(pkg.encode(), b"com.android.systemui"),
+                    xml.replace(b'enabled="true"', b'enabled="false"')):
+            self.assertFalse(probe.exact_launcher_menu(bad, pkg))
+        with patch.object(probe, "adb", side_effect=[b"", b"", xml, window.encode(),
+                          dispatcher.encode(), b""]) as adb, contextlib.redirect_stdout(StringIO()):
+            self.assertTrue(probe.dismiss_observed_launcher_menu(signature, pkg))
+            self.assertEqual(adb.call_args_list[-1].args, ("shell", "input", "keyevent", "KEYCODE_BACK"))
+            self.assertEqual(sum(call.args[:2] == ("shell", "input") for call in adb.call_args_list), 1)
+        with patch.object(probe, "adb", side_effect=[b"", b"", xml, b"mCurrentFocus=null",
+                          dispatcher.encode()]) as adb:
+            self.assertFalse(probe.dismiss_observed_launcher_menu(signature, pkg))
+            self.assertFalse(any(call.args[:2] == ("shell", "input") for call in adb.call_args_list))
+
+    def test_popup_observation_never_replaces_stable_launcher_gate(self):
+        pkg = probe.PIXEL_LAUNCHER
+        component = pkg + "/.NexusLauncherActivity"
+        popup = f"mCurrentFocus=Window{{c6c0f67 u0 {pkg}}}".encode()
+        home = f"mCurrentFocus=Window{{a123 u0 {component}}}".encode()
+        windows = iter((popup, popup, home, home))
+        dispatchers = iter((focused_dump(pkg), focused_dump(pkg), focused_dump(component), focused_dump(component)))
+        def fake_adb(*args, **kwargs):
+            if args[:4] == ("shell", "cmd", "package", "resolve-activity"):
+                return component.encode()
+            if args == ("shell", "dumpsys", "window"):
+                return next(windows)
+            if args == ("shell", "dumpsys", "input"):
+                return next(dispatchers)
+            if args[:2] == ("shell", "pidof"):
+                return b"42"
+            self.fail(f"unexpected adb command: {args}")
+        with patch.object(probe, "adb", side_effect=fake_adb), \
+             patch.object(probe, "dismiss_observed_launcher_menu", return_value=True) as dismiss, \
+             patch.object(probe.time, "monotonic", side_effect=[0, 1, 2, 3, 11]), \
+             patch.object(probe.time, "sleep"), contextlib.redirect_stdout(StringIO()) as output:
+            self.real_launcher_ready(allow_menu_dismissal=True)
+        dismiss.assert_called_once()
+        self.assertIn("M07_LAUNCHER_READY=PASS", output.getvalue())
+        self.assertIn("stable=8.00s", output.getvalue())
+
     def test_launcher_anr_stops_before_first_fixture_action(self):
         self.launcher_ready.side_effect = RuntimeError("HOME: stock launcher/system ANR before fixture")
         with patch.object(probe, "adb") as adb, patch.object(probe, "diagnostics") as diag, \
@@ -134,7 +188,7 @@ class DisplayProbeTest(unittest.TestCase):
              patch.object(probe.time, "monotonic", side_effect=[0, 0, 1, 9, 10]), \
              patch.object(probe.time, "sleep"), contextlib.redirect_stdout(StringIO()) as output:
             probe.probe("fixture.apk")
-        self.launcher_ready.assert_called_once_with()
+        self.launcher_ready.assert_called_once_with(allow_menu_dismissal=True)
         self.assertEqual(calls, [("install", "-r", "fixture.apk"),
                                 ("shell", "am", "force-stop", probe.PACKAGE),
                                 ("shell", "am", "start", "-W", "-n", probe.COMPONENT),

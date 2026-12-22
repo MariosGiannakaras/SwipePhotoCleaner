@@ -2459,8 +2459,21 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 Log.i(TAG, "FOREIGN_RECOVERY_FAILURE stage=post_restart_grant selected=$selectedGrant peer=$peerGrant")
             if (rebooted) assertFalse("Selected write grant survived reboot", selectedGrant)
             assertFalse("Unexpected peer write grant", peerGrant)
-            val expected = requireNotNull(reader.snapshot(selected)) { "Selected snapshot unavailable after reboot" }
-            val peerBefore = requireNotNull(reader.snapshot(peer)) { "Peer snapshot unavailable after reboot" }
+            // Report the exact refusal from this single original read-only
+            // attempt. A process restart is not a reboot. Never retry writes.
+            val boundary = if (rebooted) "reboot" else "process-restart"
+            suspend fun requiredSnapshot(uri: Uri, role: String): com.marios.swipephotocleaner.core.RepairSnapshot {
+                var refusal = "none"
+                val observed = reader.snapshot(uri, onRefusal = { reason -> refusal = reason })
+                return requireNotNull(observed) {
+                    "Recovery snapshot unavailable: boundary=$boundary role=$role reason=$refusal " +
+                        "photoAccess=${mediaReadAccess(context, com.marios.swipephotocleaner.core.MediaKind.PHOTO).name} " +
+                        "originalAccess=${context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED} " +
+                        "writeGrant=${granted(uri)}"
+                }
+            }
+            val expected = requiredSnapshot(selected, "selected")
+            val peerBefore = requiredSnapshot(peer, "peer")
             if (!before.sameIncarnation(expected.file) &&
                 !(rebooted && before.device != expected.file.device &&
                     before.sameIncarnation(expected.file.copy(device = before.device)))) {
