@@ -10,6 +10,20 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-22 — fresh post-CI Phase 3 source audit checkpoint 5 (partial)
+
+Read 27 additional complete files at the exact #299-tested source, bringing cumulative coverage to 90 complete files (84 Kotlin and six config/manifest files). No new substantiated blocker in this slice. No source changes and no new test execution.
+
+- `core/PhotoDecodeGeometry.kt`, `core/VisualCopy.kt`, `data/PhotoDifferenceReader.kt`, `data/PreviewDecoders.kt`, `core/PhotoDifference.kt`, `core/PhotoRegistration.kt`: bounded raster/preview dimensions, SVG parsing/resource restrictions, verified overlap and conservative alignment, ambiguity rejection, strict distinction between exact visual copying and difference visualization. No new issue established.
+- `core/SortScope.kt`, `core/SwipeGesturePolicy.kt`, `ui/SortPresentation.kt`: independent cursor scopes, canonical album keys, invalid exclusions fail closed, date boundaries, pending/blocked/deferred state separation, gesture axis and cancellation policies distinct from mutation.
+- `ui/RepairActivityConsent.kt`, `ui/RepairVisitFence.kt`, `ui/OperationHistoryPresentation.kt`, `ui/GalleryPresentation.kt`, `ui/WorkflowPresentation.kt`, `ui/PreviewPresentation.kt`: Activity-scoped consent and visit tokens, STARTED lifecycle gating, normal owner-metadata capability distinct from grants, exact history/receipt identity and unknown outcomes, presentation-only progress and routing.
+- `ui/ReviewFilter.kt`, `ui/ReviewRangeSelection.kt`, `ui/PairOrderGeometry.kt`, `ui/FolderTree.kt`: exact target/destination groups, eligible selection rebasing, stable identity/order and layout checks, accessible folder summaries.
+- `ui/DateRepairSession.kt`, `ui/DateRepairScreen.kt`, `ui/BurstUngroupDialog.kt`: frozen inputs and exact selections, scan revisions and stale invalidation, explicit limits and review/rescan, original/full access, partial/uncertain outcomes, read-only inspection, selected-only rename and matched receipts.
+- `ui/ComparisonActions.kt`, `ui/DuplicateFolderDecisionDialog.kt`, `ui/ConfigTransferDialog.kt`: frozen pending/review state and selected identities, local-only decisions, explicit destructive-selection acknowledgment and outside-survivor guard, bounded strict import and reviewed token, SAF export snapshot.
+- `ui/GalleryCompareScreen.kt`, `ui/SimilaritySheet.kt`: explicit scan initiation/rescan, scope revisions and cancellation generations, current membership before actions, accurate approximation/partial/not-run status, full burst inspection without granting eligibility to outside-scope frames, exact-set handling and folder priority, stale comparison closure.
+
+Remaining: fully read MainActivity, OrganizerViewModel and remaining UI files; inspect remaining resources, then complete cross-file mutation/lifecycle/route/evidence reconciliation M09/M10. Partial MainActivity/OrganizerViewModel inspection from earlier checkpoint is not counted as complete. Tested source remains unchanged; no CI/release dispatch or gate closure.
+
 ## 2026-12-22 — fresh post-CI Phase 3 source audit checkpoint 4 (partial)
 
 Read 21 additional complete Kotlin files from exact tested source `893c098f9d0771592348ddc733e92386c19660f9`. Cumulative coverage: 63 complete files (6 config/manifest, 57 Kotlin). No new substantiated blocker in the reviewed scope.
