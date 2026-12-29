@@ -1,5 +1,9 @@
 # Project status
 
+## 2026-12-29 — A2 checkpoint W / consent, Room and repair/compare workflows
+
+Phase 3/4, 1/5 audit milestones. Checkpoint W: seven more full owner reviews recorded (three previous, four current), 98/103 full, 3 targeted/referenced, 2 prior-only. RepairConsentCoordinator, RepairAndroidPort, AppDatabase, SimilarityScanner, DuplicateKeepPlanDialog, DateRepairScreen and GalleryCompareScreen reconciled with exact current source. No new justified product correction. #301 remains exact tested candidate, 9/9 required CI PASS. T-PF-01 and U-SEC-03 remain open; 122 criteria unchanged. Next remaining MainActivity, OrganizerViewModel, PhotoWidgets, Screens and SimilaritySheet; then criterion/compatibility/accessibility and bounded performance evidence. No new code/test/CI/release or user action.
+
 ## 2026-12-29 — A2 checkpoint V / durable owner review reconciliation
 
 Phase 3/4, 1/5 audit milestones. Checkpoint V: record nine completed owner reads from preceding session, 91/103 complete, 7 targeted/referenced and 5 prior-only. Exact #301 remains 9/9 required CI PASS, 218 JVM /74 regular native, 329 capture inventory. No new product change or runtime claim. T-PF-01 and U-SEC-03 remain open, 122 criterion counts unchanged. Continue 12 remaining owners and material evidence; no user setup/action.
