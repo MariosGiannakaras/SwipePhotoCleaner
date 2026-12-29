@@ -1,5 +1,9 @@
 # Project status
 
+## 2026-12-30 — A2 checkpoint AL / verified build advisory mitigation graph, upstream download block
+
+Phase 3/4, 1/5 audit milestones. Checkpoint AL: corrected diagnostic run 52622369007 at 84b6366 completed FAILURE solely at exact Robolectric unit-test runtime provisioning: Maven Central HTTP 429 for nativeruntime-dist-compat:1.0.20 after all three bounded attempts. Actual Gradle graph verification PASS, all seven build-classpath pins selected, unchanged exact debug/release inventories (142/137), 117 unique build coordinates queried in OSV with zero matches, full host checks PASS (218 JVM method source inventory, native [42,31,1], screen [107,83,0]); protobuf and Android-test runtime provisioning PASS. Compile/lint/manifest/JVM/release compile NOT_RUN. U-SEC-03 candidate demonstrates Maven version mitigation, not compatibility/sign-off; no production change or accepted exception. Preserve #301 integrated evidence. 52 PASS/63 PARTIAL/2 NE/5 NA. No immediate blind retry; collect independent compile and manifest evidence before JVM-only provisioning at next justified validation. No APK/signing/release; no user action.
+
 ## 2026-12-29 — A2 checkpoint AK / corrected build security diagnostic
 
 Phase 3/4, 1/5 audit milestones. Checkpoint AK: corrected isolated U-SEC-03 diagnostic actually dispatched as run 52622369007, exact 84b6366 on ci-audit-build-security, status in_progress, conclusion pending. First attempt real Gradle resolution succeeded (7 selected build pins, unchanged 142 debug/137 release coordinates), but diagnostic parser failed; no prior OSV/compile/JVM success claimed. Corrected parser and manifest inventory syntax locally verified, all previous acceptance checks retained. No production modification; #301 integrated evidence unchanged. 52 PASS/63 PARTIAL/2 NE/5 NA. No signing or APK packaging/release; no user action.
