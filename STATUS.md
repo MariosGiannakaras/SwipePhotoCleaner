@@ -1,5 +1,9 @@
 # Project status
 
+## 2026-12-29 — A2 checkpoint AA / criterion evidence reconciliation
+
+Phase 3/4, 1/5 audit milestones. Checkpoint AA: 103/103 Kotlin owners and all 18 main XML resource texts reviewed; 41 previously unresolved criteria closed PASS on specific existing source and executed evidence, not blanket runtime claims. Matrix 46 PASS/5 NA/67 PARTIAL/4 NE, 122 total. Static DateRepair opaque contrast ratios independently calculated, no new visual change. Actual matched A05 run 52601178125 passed hosted exact-ref/parser/shell/SDK/KVM/image preflight, two APK builds in progress at readback. T-PF-01 and U-SEC-03 remain open; current #301 9/9 required CI PASS unchanged. No app, release or integrated workflow changes. No user action.
+
 ## 2026-12-29 — A2 checkpoint Z / matched native performance running
 
 Phase 3/4, 1/5 audit milestones. Checkpoint Z: isolated A05 matched performance run 52601178125 actually dispatched and verified in_progress at e694ac8147d0712ec7e54a50ca58178ab225fe7d, branch ci-audit-perf. 103/103 Kotlin owner coverage complete; #301 integrated candidate 9/9 PASS unchanged. T-PF-01 awaits measurements; U-SEC-03 and criterion reconciliation open. Resource review continued (main/debug manifest and icon/animation/notice inventory); remaining resource texts and criterion dispositions pending. No new app modification or release. Read actual run results and continue audit; no user action.
