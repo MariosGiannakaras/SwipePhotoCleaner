@@ -1,5 +1,9 @@
 # Project status
 
+## 2026-12-29 — A2 checkpoint AH / isolated build-security feasibility preflight
+
+Phase 3/4, 1/5 audit milestones. Checkpoint AH: GitHub access restored. U-SEC-03 isolated build-security feasibility candidate b5a23b2 prepared for one host-only diagnostic (not a production change), seven explicit build-classpath constraints for six affected modules plus aligned bcutil. No AGP/Kotlin/SDK/app dependency or signing change. Exact parser local self-test and workflow YAML/shell syntax checks passed, remote blobs match; no local Gradle/SDK and direct Git DNS unavailable. Require unchanged app debug/release coordinate inventories, actual fixed build versions and full current build Maven OSV query, then existing full host/compile/lint/manifest/JVM preflight and release compilation/lint without packaging. Native/integrated and production acceptance not run. 52 PASS/63 PARTIAL/2 NE/5 NA unchanged. No APK, no user action.
+
 ## 2026-12-29 — A2 checkpoint AG / completed resolved-advisory evidence
 
 Phase 3/4, 1/5 audit milestones. Checkpoint AG: actual isolated OSV lookup 52616790301 SUCCESS, exact full 260 distinct coordinate responses matched to #301 manifest, 8 advisories in 6 build-only Maven versions; zero OSV matches in resolved debug/release Maven graphs (not a binary/native/SDK or exploitability clearance). U-SEC-03 expanded to Bouncy Castle bcprov/bcpkix 1.80.2 in AGP classpath, plus known Guava, Commons Lang, jose4j and JDOM. All 8 records linked and scope triaged; build/signing trust boundary and safe upstream mitigation assessment remain open. No arbitrary classpath overrides; no evidence of vulnerable app runtime or compromised signature. T-PF-01 closed bounded matched test; #301 9/9 PASS unchanged. 52 PASS/63 PARTIAL/2 NE/5 NA, 103/103 Kotlin/18 XML review. No product/build dependency/release change or new CI dispatch. No user action.
