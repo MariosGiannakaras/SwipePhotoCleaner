@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-30 — A2 checkpoint AN / actual production compile and criterion reconciliation
+
+Phase 3/4, 1/5 audit milestones. Checkpoint AN: isolated diagnostic 52627747597 exact 6e15ea0 actually dispatched; graph/OSV stage SUCCESS, independent production debug/release compile and final merged manifest SUCCESS, component inventory collection SUCCESS. Full preflight status in_progress/pending, release lint pending/pending at readback. Individual component and exact test output reconciliation awaits completed job log; active log retrieval returned 404. Matrix 54 PASS/61 PARTIAL/2 NE/5 NA; VI-03/04 reconciled on actual captured scope and declared typography/spacing inventory, privacy and migration evidence extended with explicit remaining limits. U-SEC-03 isolated proposed mitigation compile-compatible, not yet full lint/JVM/native validated or promoted. Main remains documentation-only, #301 integrated evidence unchanged. No signing/packaging/release or owner action.
+
 ## 2026-12-30 — A2 checkpoint AM / independent compilation preflight ordering
 
 Phase 3/4, 1/5 audit milestones. Checkpoint AM: isolated build-security diagnostic 6e15ea0 prepared; workflow-only delta to collect independent production debug/release compile, final merged manifest and component inventory before JVM-only runtime provisioning. Existing full host/compile/lint/JVM and release lint checks retained, no test waiver. Local exact YAML, all Bash run-body and embedded Python syntax, pinned actions/trigger/order checks PASS; Git blob 427929733a70d9ffc7d9da132f141c969ba0a02e. Prior run actual fixed 117-coordinate OSV zero, app graphs unchanged, host checks PASS; compatibility still NOT_RUN. Justified targeted validation (not blind identical retry after Maven 429), no product/release change. 52 PASS/63 PARTIAL/2 NE/5 NA. No owner action.
