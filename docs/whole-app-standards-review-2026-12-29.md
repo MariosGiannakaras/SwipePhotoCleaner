@@ -88,19 +88,19 @@ Counts: PASS=1, PARTIAL=103, NE=14, NA=4, FAIL=0, NR=0, EX=0. 122 unique rows, 6
 | SE-10 | PARTIAL | D2,B2,H1 | Android permission and one-shot consent are relevant authorization, not a reason to add accounts; complete all mutation paths. |
 | SE-11 | PARTIAL | D2,D3 | SHA-256 used for identity/integrity; inspect remaining crypto uses and storage threat model; no invented encryption requirement. |
 | SE-12 | PARTIAL | D1,B3,H1 | Cloud/device-transfer exclusions verified in signed manifest; check all logs, notifications and diagnostic payloads. |
-| SE-13 | PARTIAL | D1 | Version pins and protobuf security constraint exist; resolve dependency graph and check current applicable advisories, including build tools. D7: direct versions and build constraints independently reviewed; full resolved graph/current advisory evidence pending. D9: bounded upstream SVG/protobuf/MediaPipe risk triage; complete resolved SBOM and applicable advisories pending. K-CI-01 requests actual resolved debug/release and app build graph in consolidated hosted lane; advisory closure pending. Q: actual #300 resolved graph exposed affected Guava 27.0.1-android; G-SEC-02 minimum fixed constraint implemented, actual resolution/compatibility pending. T2 actual debug/release Guava 33.8.0-android and protobuf 4.27.5, scoped G-SEC-02 runtime validation passed; complete advisory/build-input assessment open. |
+| SE-13 | PARTIAL | D1 | Version pins and protobuf security constraint exist; resolve dependency graph and check current applicable advisories, including build tools. D7: direct versions and build constraints independently reviewed; full resolved graph/current advisory evidence pending. D9: bounded upstream SVG/protobuf/MediaPipe risk triage; complete resolved SBOM and applicable advisories pending. K-CI-01 requests actual resolved debug/release and app build graph in consolidated hosted lane; advisory closure pending. Q: actual #300 resolved graph exposed affected Guava 27.0.1-android; G-SEC-02 minimum fixed constraint implemented, actual resolution/compatibility pending. T2 actual debug/release Guava 33.8.0-android and protobuf 4.27.5, scoped G-SEC-02 runtime validation passed; complete advisory/build-input assessment open. U3: build-only Guava 33.4.0-jre, commons-lang3 3.16.0, jose4j 0.9.5, jdom2 2.0.6 match published affected ranges; risk/reachability triage open, not APK runtime findings. |
 | SE-14 | PARTIAL | D1,B3,A2-SEC-01,G-SEC-01 | Mutable first-level Actions references identified; exact previously executed SHAs pinned in candidate. Verify new workflow and remaining build provenance/signing controls. T1 pinned actions actual #301 integrated execution PASS; final provenance/signing open. |
 | SE-15 | PARTIAL | B3,D1 | Signed/merged/unsigned release manifests nondebug and backup checks PASS; complete actual release diagnostics/fixture exclusion review. |
 | SE-16 | PASS | D1,D7,TM-07,H | Optional anti-tamper/obfuscation non-adoption justified for offline signed local app; separate authority and signing criteria remain open. |
-| SE-17 | NE | B1 | No tracked SECURITY.md in baseline tree; private reporting route, policy and actual triage process not established. Absence of filename alone is not a defect. |
+| SE-17 | PARTIAL | B1 | No tracked SECURITY.md in baseline tree; private reporting route, policy and actual triage process not established. Absence of filename alone is not a defect. U3: real advisory triage, issue evidence and mitigation process demonstrated by SEC-01/02 and U3. Owner/private reporting route and complete policy remain unverified. |
 | SE-18 | PARTIAL | D1,H1 | README documents local/offline and optional special access; reconcile actual processing and applicable distribution/privacy disclosures. |
 | SE-19 | PARTIAL | B3 | Actual pinned signer and signed upgrade pass, API asset digest matches; key access controls not independently audited. |
 | PF-01 | PARTIAL | D3,H1,B4 | IO dispatcher and cancellation evidence; trace every UI-critical call and measure main-thread stalls. |
-| PF-02 | PARTIAL | B4 | 49-row fixture timings and PSS baseline verified; define representative size/API/density budgets and measurement variance before optimizing. T-PF-01 actual #301 scan/move timing increase vs B4, independent hosted runners; controlled comparison open. |
+| PF-02 | PARTIAL | B4 | 49-row fixture timings and PSS baseline verified; define representative size/API/density budgets and measurement variance before optimizing. T-PF-01 actual #301 scan/move timing increase vs B4, independent hosted runners; controlled comparison open. U2: exact unchanged A05 fixture in six earlier successful marker-bearing runs (#293/294/296/298/299/300), median scan 4–29ms, verified move 75–303ms; #301 outlier. Same emulator executable version, whole build/native phase slower too; causal A/B open. |
 | PF-03 | PARTIAL | B2,V1 | Cold-launch and endpoint captures exist; assess time to first frame versus readiness and low transient contrast separately. |
 | PF-04 | PARTIAL | B2,V1,H1 | Motion calibration and native release pass; obtain comparable frame-timing/jank data across actual critical journeys. |
 | PF-05 | PARTIAL | D3,B4,H1 | Bounded SVG/preview dimensions, raster cache, stream digest and measured PSS; review all caches and large/invalid inputs. D8/H-TEST-01: exact-blob crop geometry 34616 calls PASS; real decoder memory/large media still pending. |
-| PF-06 | PARTIAL | D3,B4,H1 | Bounded analysis and small-gallery fixture; larger collection complexity, I/O and worst-case timings still need evidence. I-TEST-01 exact radius oracle 16000 and vector checks 2000 PASS; large-gallery actual resource/recall measurements remain open. T-PF-01 actual small fixture regression signal, no causal or large-library claim. |
+| PF-06 | PARTIAL | D3,B4,H1 | Bounded analysis and small-gallery fixture; larger collection complexity, I/O and worst-case timings still need evidence. I-TEST-01 exact radius oracle 16000 and vector checks 2000 PASS; large-gallery actual resource/recall measurements remain open. T-PF-01 actual small fixture regression signal, no causal or large-library claim. U2: no baseline-to-candidate changes to MediaCatalog, MediaOperations, AppDatabase or benchmark test; independent runner variation and dependency effect cannot be separated from available measurements. |
 | PF-07 | PARTIAL | D4,H1 | Inspect complete Compose state/recomposition and measurement paths; no speculative stability annotation or rewrites. |
 | PF-08 | NE | D1,D3 | Background service/cancellation evidence exists but representative energy/wakeup measurements not established. |
 | PF-09 | PASS | B3,D7,H | Optional R8/profile non-adoption proportionately justified; no quantified optimization benefit and no optimized-release claim; revisit on measured bottleneck. |
@@ -111,7 +111,7 @@ Counts: PASS=1, PARTIAL=103, NE=14, NA=4, FAIL=0, NR=0, EX=0. 122 unique rows, 6
 | QA-04 | PARTIAL | B2,V1,H1 | Native journey evidence and all prior chains exist; independently reconcile every route/state and test method identity. |
 | QA-05 | PARTIAL | B2,H1 | Exact test inventory, motion qualification and bounded recovery; verify deterministic concurrency/time assertions and retries. |
 | QA-06 | PARTIAL | B2,H1 | A05/A09/A10/A11 regression markers pass; map all historical actionable defects and current sibling paths. |
-| QA-07 | PARTIAL | B2,B3,H1,G-SEC-01 | Prior exact-source CI gates PASS; current immutable action-reference correction needs candidate validation before closure. D7: isolated exact-blob Burst checks PASS, 1265; integrated candidate gate remains pending. D9 exact delta and existing test identities reconciled, local full preflight unavailable; actual hosted gates pending. N: candidate compile/lint/manifest/signatures/JVM and two native jobs PASS; all mandatory jobs not complete. T1 exact #301 all nine required jobs and inventories PASS; final release gate still pending. |
+| QA-07 | PASS | B2,B3,H1,G-SEC-01 | Prior exact-source CI gates PASS; current immutable action-reference correction needs candidate validation before closure. D7: isolated exact-blob Burst checks PASS, 1265; integrated candidate gate remains pending. D9 exact delta and existing test identities reconciled, local full preflight unavailable; actual hosted gates pending. N: candidate compile/lint/manifest/signatures/JVM and two native jobs PASS; all mandatory jobs not complete. T1 exact #301 all nine required jobs and inventories PASS; final release gate still pending. U1: PASS for this criterion only. #301 exact candidate hosted compile/lint/manifest, six gate regression test cases in successful compact evidence step, complete JVM/native inventory and fail-closed source-bound release guard reviewed. Not release approval. |
 | QA-08 | PARTIAL | B3,B2 | Actual signed install and upgrade on Android37.2; broader supported-version and representative configurations not closed. |
 | QA-09 | PARTIAL | B3,H1 | Current release is GitHub APK distribution, not established Play publication. Check applicable channel rules; do not impose Play-only rules by default. |
 | UX-01 | PARTIAL | H1,V1 | Approved user decisions and photo-first flows exist; independently assess all actual tasks and states. |
@@ -149,7 +149,7 @@ Counts: PASS=1, PARTIAL=103, NE=14, NA=4, FAIL=0, NR=0, EX=0. 122 unique rows, 6
 | AC-02 | PARTIAL | V1,H1 | Known V237-01 low transient launch system-bar contrast reconfirmed visually; composited text contrast sweep and causal ownership still open. J-COLOR-01: opaque theme roles/surfaces pass static ratios; V237-01 and actual rendered contrast still open. O: reviewed 16 further actual frames; not quantitative rendered contrast evidence. T1 all 329 actual captures viewed; V237-01 transient contrast remains, not quantitative audit. |
 | AC-03 | PARTIAL | V1,D1 | Semantic colors and visible selection; verify state indicators, borders and chart legends independently of color. |
 | AC-04 | PARTIAL | B2,D4 | Large-text viewport lane passed; full font-scale and clipping review beyond sort viewports remains. T1 current standard/1.3x viewport matched cases PASS, broader accessibility open. |
-| AC-05 | PARTIAL | D4 | Content descriptions, state descriptions, custom actions present; full semantics tree and duplicate-name audit pending. |
+| AC-05 | PARTIAL | D4 | Content descriptions, state descriptions, custom actions present; full semantics tree and duplicate-name audit pending. U4: complete FolderPicker/preview/review gesture owner source read; state descriptions and custom action ownership reviewed, actual focus/service verification still open. |
 | AC-06 | NE | D4 | Need actual focus traversal and screen-reader reading order through every critical modal and screen. |
 | AC-07 | NE | D4 | Keyboard A/B handling exists; need focus visibility and obstruction checks throughout. |
 | AC-08 | PARTIAL | D4 | Custom accessibility actions for pair reorder, swipe left/right/next/previous, zoom and A/B are present; execute alternate-input journeys. |
@@ -381,15 +381,15 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | Owner (under app/src/main/java/com/marios/swipephotocleaner/) | Exact candidate blob | Independent evidence level | Remaining |
 |---|---|---|---|
 | `MainActivity.kt` | `10dd52f6633e5bad7bcccd418652b9b4e975340a` | TARGETED-H | Complete semantic review outside recorded slices |
-| `core/BurstNames.kt` | `b6d1e125da0aad001b1eacb049877ec7115f08b8` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
-| `core/CaptureMetadata.kt` | `761b5f92fb26593fb8e2f280f45588184ba98e0b` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
-| `core/ConsentBatch.kt` | `c52884f10beb7afe5557244acf8d2658ce393d47` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
-| `core/DateRepair.kt` | `1364753c2a73a88071eb8cc2dff3f3677d435463` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
+| `core/BurstNames.kt` | `b6d1e125da0aad001b1eacb049877ec7115f08b8` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
+| `core/CaptureMetadata.kt` | `761b5f92fb26593fb8e2f280f45588184ba98e0b` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
+| `core/ConsentBatch.kt` | `c52884f10beb7afe5557244acf8d2658ce393d47` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
+| `core/DateRepair.kt` | `1364753c2a73a88071eb8cc2dff3f3677d435463` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `core/EmbeddingIndex.kt` | `eb90ea76f175dafd36ac50505c13f356b89d9138` | FULL-I | Remaining caller/runtime checks per criterion |
-| `core/FolderRules.kt` | `674f1dad32ba2efb9bca79bc10cf75c632c52f8c` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
-| `core/IndexRefreshPolicy.kt` | `579033f7f54f775bffdfa3577460c2fb4ed68917` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
-| `core/MediaSafety.kt` | `a47c046b55a8f1b39f777865fe7ca5cd503543a2` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
-| `core/MoveStopPresentation.kt` | `1f87a35109f2b1a60bd47c578cef347d2e052e2b` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
+| `core/FolderRules.kt` | `674f1dad32ba2efb9bca79bc10cf75c632c52f8c` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
+| `core/IndexRefreshPolicy.kt` | `579033f7f54f775bffdfa3577460c2fb4ed68917` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
+| `core/MediaSafety.kt` | `a47c046b55a8f1b39f777865fe7ca5cd503543a2` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
+| `core/MoveStopPresentation.kt` | `1f87a35109f2b1a60bd47c578cef347d2e052e2b` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `core/PhotoDecodeGeometry.kt` | `52a7731598e3e342004fc7eff8f152605497b8e9` | FULL-H | Remaining caller/runtime checks per criterion |
 | `core/PhotoDifference.kt` | `d2f9534f65b44d37cf3e8761b679c13b21ce01cd` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `core/PhotoRegistration.kt` | `201f48fdf2b39afcc8c1a8deeb48b5c5c4b0adee` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
@@ -411,7 +411,7 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `data/AppDatabase.kt` | `e262a600ba57a2c83cb923e179ce598572441687` | H1-ONLY | Independent A2 semantic review pending |
 | `data/BurstGroups.kt` | `0cdb331d23c1e2c26eddafed12f7750d6bfd2625` | FULL-I | Remaining caller/runtime checks per criterion |
 | `data/ComparisonAnalysis.kt` | `65ea6c43fedc73034dce53413d0d54d9ffe7569e` | TARGETED-H | Complete semantic review outside recorded slices |
-| `data/DatabaseMigrations.kt` | `16fcc21d1ad2612c8acc211f7458ef0a5e0a60e4` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
+| `data/DatabaseMigrations.kt` | `16fcc21d1ad2612c8acc211f7458ef0a5e0a60e4` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `data/DateRepairIndexRefresh.kt` | `7676df2f5fe1a25972147df69e40f8e979480e69` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `data/DateRepairReader.kt` | `2b42557195e5273bb6a8f0ddb5cbf5b25d260202` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `data/DecisionJournal.kt` | `90c6cdbb9990c4c4ae984e009ff812386c5cb8fb` | FULL-H | Remaining caller/runtime checks per criterion |
@@ -422,14 +422,14 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `data/MediaBatchService.kt` | `4c9cc005baba6449861901b16761cab7b8422338` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `data/MediaCatalog.kt` | `91db64c77127bd1e741b5f6207f22f3ceeedf4ec` | TARGETED-H | Complete semantic review outside recorded slices |
 | `data/MediaOperations.kt` | `8fc3f55f15349c59024121a1e00a5cfac37e2b57` | TARGETED-H | Complete semantic review outside recorded slices |
-| `data/MediaStreamDigest.kt` | `ec3c6afa7763fe3b772f1f15b8e969ed208b37c2` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
+| `data/MediaStreamDigest.kt` | `ec3c6afa7763fe3b772f1f15b8e969ed208b37c2` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `data/OperationNotification.kt` | `b6e116b1404ba3a98feaa2662a53ef7d70c62139` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
-| `data/OrganizerConfig.kt` | `8a3015369a9aa37328ad8102f0bebed65e008759` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
+| `data/OrganizerConfig.kt` | `8a3015369a9aa37328ad8102f0bebed65e008759` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `data/PhotoDifferenceReader.kt` | `e7c17003de2784b77b12f7420310d8611cd48302` | FULL-H | Remaining caller/runtime checks per criterion |
 | `data/PreviewDecoders.kt` | `2132bc5d8481a129ad7712a27196b11b090347d7` | TARGETED-H | Complete semantic review outside recorded slices |
 | `data/RepairAndroidPort.kt` | `b752e49460c68f41a6caf2646c9fa326e6fce53d` | TARGETED-J | Selected visible source slices read in J; complete review not claimed |
 | `data/RepairBatchProgress.kt` | `29e1348662dc1a519b878695aed35131709ae4fb` | FULL-J | Complete text read at J; semantic scope recorded below |
-| `data/RepairBurstOutcome.kt` | `5369ebf8328fa5c5cc32605c2ee99065ccce45d5` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
+| `data/RepairBurstOutcome.kt` | `5369ebf8328fa5c5cc32605c2ee99065ccce45d5` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `data/RepairConsentCoordinator.kt` | `8d0aee95eaf3a6e44861931b319fff0bd05c6b90` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `data/RepairConsentLifecycle.kt` | `a8cd84c0bcb9848d2dc7e14493bf1e53097d31d2` | FULL-K | Complete text read at K; direct evidence and remaining runtime scope below |
 | `data/RepairDateBatchOutcome.kt` | `84ef3b16980cb68e3ad092d5b5cc2ed51bacbf49` | FULL-K | Complete text read at K; direct evidence and remaining runtime scope below |
@@ -439,7 +439,7 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `data/RepairJournalEntry.kt` | `7e770ab58d77b07793603aaec5627761609a1adc` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `data/RepairOperationHistory.kt` | `b52910f2a6a9f284e1800cee17f96d56ffff3883` | FULL-K | Complete text read at K; direct evidence and remaining runtime scope below |
 | `data/RepairReindexMetadata.kt` | `76ade7cb87dc5e73a56ec7b625a90755ba8265b2` | FULL-J | Complete text read at J; semantic scope recorded below |
-| `data/RoomRecovery.kt` | `f22737275091d974badfb3b920a1a1dc9791d55a` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
+| `data/RoomRecovery.kt` | `f22737275091d974badfb3b920a1a1dc9791d55a` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `data/SimilarityCache.kt` | `4718df6a6269e167927dfbf5dd46233021599746` | FULL-H | Remaining caller/runtime checks per criterion |
 | `data/SimilarityScanner.kt` | `fb602b5a57acbd417fa92211f2e65a1533a3fbd1` | TARGETED-H | Complete semantic review outside recorded slices |
 | `data/StorageAccounting.kt` | `aba9eef602fe7e89f98535d83a43acbf3a2e0ce3` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
@@ -455,14 +455,14 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `ui/DateRepairSession.kt` | `621385229be8c2e732f9579beca4da1637c89f0f` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/DuplicateFolderDecisionDialog.kt` | `5cee1382c4530f6e86b1bb244deaebc4f48f6ef5` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/DuplicateKeepPlanDialog.kt` | `483dd9bf0f4511b35855e6c570fff8e88a53c70e` | TARGETED-M | First and subsequent source slices reviewed; complete text not independently confirmed |
-| `ui/FolderPicker.kt` | `0c7737fcfc8569d3e4c577e7028e0c79757ef2c8` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
+| `ui/FolderPicker.kt` | `0c7737fcfc8569d3e4c577e7028e0c79757ef2c8` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `ui/FolderTree.kt` | `169ceff7392b7b8551dab8964ca603bed75d3a77` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/GalleryCompareScreen.kt` | `dc17150c336eceba11b110ce8b27cc1226713aaf` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/GalleryPhotoPreview.kt` | `49f7d2b0c3e886add7f727884eabbc9baf83a2eb` | TARGETED-H | Complete semantic review outside recorded slices |
+| `ui/GalleryPhotoPreview.kt` | `49f7d2b0c3e886add7f727884eabbc9baf83a2eb` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `ui/GalleryPresentation.kt` | `2773c0a32a69c09e9f6c97822c6489e4ff5fa5fb` | FULL-I | Remaining caller/runtime checks per criterion |
 | `ui/OperationHistoryPresentation.kt` | `74575377562d9d404b061916e2fcddb8313d927b` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/OrganizerMotion.kt` | `d38c982b4753523e7238dc25ea321c42cb7e6ff7` | TARGETED-K | Targeted press/semantics owner excerpt; not complete source read |
-| `ui/OrganizerTheme.kt` | `0f511a23159acc6443592f66ac2d85f8271cea33` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
+| `ui/OrganizerTheme.kt` | `0f511a23159acc6443592f66ac2d85f8271cea33` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `ui/OrganizerViewModel.kt` | `25b50c571f3de3d9e4b2b78ba9af0e6cc743ef7c` | TARGETED-H | Complete semantic review outside recorded slices |
 | `ui/OriginalPhoto.kt` | `1cc04346c407851514b636d3cef47337bb03fbd2` | FULL-H | Remaining caller/runtime checks per criterion |
 | `ui/PairOrderGeometry.kt` | `07403c62f07037260828e6ee3a4fdfbf5a314b21` | FULL-J | Complete text read at J; semantic scope recorded below |
@@ -475,11 +475,11 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `ui/RepairVisitFence.kt` | `72e99f68197830e8f05636e0799f98feda824531` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/ReviewAvailability.kt` | `4d686052723ab0f256e59f65046c8923710ff7b6` | FULL-I | Remaining caller/runtime checks per criterion |
 | `ui/ReviewFilter.kt` | `c0eca89c350dd2831c72be1681ff9ec37c49718b` | FULL-J | Complete text read at J; semantic scope recorded below |
-| `ui/ReviewRangeSelection.kt` | `12f32a3ec77947cdf879543becb27c1dff735904` | TARGETED-J | Selected visible source slices read in J; complete review not claimed |
+| `ui/ReviewRangeSelection.kt` | `12f32a3ec77947cdf879543becb27c1dff735904` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `ui/Screens.kt` | `77ab37ab0c803c8c657236ba1b2439e9a70981be` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/SimilaritySheet.kt` | `395ed03923a962fd731d31adffb3c5573228b4b1` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/SortAlbumJumpDialog.kt` | `6e9a2d0762e1f2c4d7fe812a63dc2916ac9862aa` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
-| `ui/SortPresentation.kt` | `1229d128301abe0a5d76b2a6e21836e5f7edaf21` | TARGETED-J | Selected visible source slices read in J; complete review not claimed |
+| `ui/SortPresentation.kt` | `1229d128301abe0a5d76b2a6e21836e5f7edaf21` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `ui/SourceAlbumSheet.kt` | `d8dbd6da26cc4444ad3fdc34809c75a09e128976` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/StorageUsageHeader.kt` | `df4a032063dcf1770817fc70498e0c341d525b92` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/WorkflowPresentation.kt` | `c829de59ad46c221d1357117235af0c0e5228974` | FULL-I | Remaining caller/runtime checks per criterion |
@@ -963,3 +963,56 @@ Sources [#299](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/ru
 
 ### Current gate disposition
 Phase 3/4 active for independent post-CI reconciliation; Phase 2 actual required integrated jobs and complete visual inventory passed within tested scope. A1 alone complete; A2 remains open and A3/A4/A5 not closed until remaining evidence/risks addressed. Existing PENDING audit/release directives and historical blocking finding count retained conservatively pending final reconciliation, not evidence that the scoped tests failed. No product/test/workflow/source version change in T. No signed APK, release or workflow dispatch. Next: finish independent owner/criterion reconciliation (64 complete, 34 partial/referenced, 5 prior-only), applicable security/advisory review, T-PF-01, accessibility/compatibility and final A5. No user intervention or local setup.
+
+
+## 2026-12-29 — checkpoint U / further independent post-CI assessment
+
+Phase 3/4 — independent post-CI deep audit, 1/5 audit milestones complete. Checkpoint U: 18 additional exact current Kotlin owner texts fully reviewed; 82 full/16 partial/5 prior-only of 103. QA-07 criterion PASS (actual #301 integrated and fail-closed gate evidence), SE-17 PARTIAL (documented actual triage, reporting policy unverified); 122 criteria: 5 PASS/102 PARTIAL/11 NE/4 NA, no blanket sign-off. T-PF-01 historical A05 fixture comparison expanded: six earlier runs with exact same test blob and actual PASS marker show scan median 4–29ms, verified move 75–303ms; #301 131/951ms remains outlier. Same emulator binary; build and full native stage slower also; no causal regression proven. U-SEC-03 build-tool advisory exposure recorded: AGP graph Guava 33.4.0-jre, Commons Lang 3.16.0, jose4j 0.9.5, JDOM 2.0.6 match affected ranges; not in resolved app release graph at those versions, no exploitability or automatic classpath upgrade claimed. Remaining source owners, applicable advisory/secret/privacy/compatibility/accessibility assessment, causal performance evidence, A2/A3/A4/A5 closure and final sign-off remain open. No product/test/workflow/version/APK/release changes or CI dispatch. No user action.
+
+### U1 — actual criterion closure, not release sign-off
+
+QA-07 (recommendation: reproducible proportional CI/static quality gates preventing release with known critical failures): #301 exact integrated candidate compile/lint/merged manifest/JVM and nine required job readback already established in T; primary job 162641552149 actual step "Test compact CI evidence summaries (no APK)" SUCCESS includes tools/test-audit-gate.py. Current exact gate source independently read: requires unique PASS/VERIFIED directives and zero blocking findings, audited ancestor SHA and no app/fixture/build/workflow/tools delta; deliberate current-main release ref/event only. Six host gate test cases cover exact pass/document-only delta, required ref, duplicate/pending directives, whole-app gate, both physical acceptance gates, missing/changed source. Current report remains PENDING. Criterion PASS is justified without signing a new APK. SE-17 moves NE→PARTIAL because actual documented vulnerability triage/mitigations and evidence workflow exist; no verified reporting channel/complete policy. No other criterion promoted.
+
+### U2 — T-PF-01 historical evidence and limits
+
+Actual exact A05 marker and same test blob `d621c04b9c343554ef7b7c97036bbe6bdada28cc`, same 49/49 rows, 2,592,798-byte original and 1,228,800/1,396,736 thumbnail/preview bytes. Prior runs can have different product source or failing unrelated jobs: these are observations of that fixture, not whole-run PASS or controlled comparison.
+
+| Run / primary log | scan ms | median | thumbnails ms | preview ms | hash ms | verified move ms |
+|---|---|---:|---|---:|---:|---:|
+| [#293](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/50749083869/job/156601601378) | 16,4,4 | 4 | 76,20 | 38 | 10 | 87 |
+| [#294](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/50767248161/job/156693655975) | 35,29,15 | 29 | 196,46 | 83 | 15 | 168 |
+| [#296](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/50850442138/job/156945730663) | 36,18,27 | 27 | 300,75 | 147 | 13 | 233 |
+| [#298](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/50998122449/job/157444441433) | 24,6,9 | 9 | 120,38 | 51 | 9 | 75 |
+| [#299](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/51026996233/job/157541079602) | 62,17,19 | 19 | 302,176 | 116 | 28 | 290 |
+| [#300](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52553946008/job/162603265277) | 55,24,18 | 24 | 310,105 | 171 | 20 | 303 |
+| [#301](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52564929632/job/162641552149) | 183,53,131 | 131 | 337,109 | 189 | 21 | 951 |
+
+#295/#297 primary logs lacked A05 PASS marker and are excluded, not imputed. Earlier fixture-identical #293–300 measurement range is broad even before the Guava change: scan median 4–29ms, move 75–303ms. #301 is still a large outlier, approximately 4.5x previous highest scan median and 3.14x previous highest move. #298/#299/#300/#301 primary log all report Android emulator executable 37.3.10.0 build 16970787. End of compile/lint stage reported 3m57s/4m7s/4m49s/5m29s respectively in these logs; final native build/test stage 11m57s/12m7s/13m48s/15m31s. General slower runner workload is a plausible contributor, not causal proof. SHA-256 faster than baseline and second thumbnail pass faster; no uniform slowdown inference. Exact Git compare #299 `893c098f` to #301 `174d25e` confirms unchanged MediaCatalog, MediaOperations, AppDatabase, core fixture source, schema and SDK; changed production Kotlin owners are FolderPicker, RepairBurstOutcome, RepairConsentCoordinator, BurstUngroupDialog and OrganizerViewModel (scoped UI/receipt changes), plus app Gradle Guava constraint and validation/test/docs. No direct scan/move algorithm change. Resolved dependency effect, warm-up, provider I/O and host variability remain confounded.
+
+Disposition: T-PF-01 remains investigation, not a confirmed product defect and not accepted as no regression. Use existing unchanged fixture for a bounded controlled baseline-versus-candidate comparison with the same runner/emulator configuration, separately built exact revisions, same fixture bytes, clean synthetic data and balanced repeated order, preserve all original identity/digest/queue and cleanup assertions. Record per-call times, median/spread and provider/host conditions; no blanket absolute emulator SLA, no repeat whole integrated nine jobs purely for this one signal. A dedicated native measurement is justified only after remaining independent work and preflight, under the existing indispensable-runtime exception; no new run or new test harness is claimed here.
+
+### U3 — build-only dependency exposure, SE-13/SE-14, investigation U-SEC-03
+
+Actual #301 primary SPC_DEPENDENCY_REPORT_BEGIN/PASS release and build graphs re-examined. Runtime Guava 33.8.0-android remains selected via MediaPipe; protobuf-javalite 4.27.5. Build classpath under AGP 9.5.0 contains distinct dependencies (not application runtime coordinates below). Public advisories verified 2026-12-29:
+
+| Resolved build-only component | Published advisory / affected range | First fixed version in consulted advisory | Required exposure review |
+|---|---|---|---|
+| Guava 33.4.0-jre | [GHSA-xxph-c9ww-hj94 / CVE-2026-102554](https://github.com/google/guava/security/advisories/GHSA-xxph-c9ww-hj94), affected 4.0 through 33.7.1-jre | 33.7.2-android or later according to advisory; preserve JRE variant for build if a mitigation is needed | Native deserialization of attacker-influenced serialized input |
+| commons-lang3 3.16.0 | [GHSA-j288-q9x7-2f5v / CVE-2025-48924](https://github.com/advisories/GHSA-j288-q9x7-2f5v), 3.0 to before 3.18.0 | 3.18.0 | ClassUtils processing extreme untrusted input |
+| jose4j 0.9.5 | [GHSA-3677-xxcr-wjqv / CVE-2024-29371](https://github.com/advisories/GHSA-3677-xxcr-wjqv), before 0.9.6 | 0.9.6 | Decompression of untrusted JWE |
+| jdom2 2.0.6 | [GHSA-2363-cqg2-863c / CVE-2021-33813](https://github.com/advisories/GHSA-2363-cqg2-863c), before 2.0.6.1 | 2.0.6.1 | SAXBuilder untrusted XML / entity policy |
+
+Build protobuf-java 3.25.5 and app protobuf-javalite 4.27.5 are patched for [GHSA-735f-pc8j-v9w8 / CVE-2024-7254](https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-735f-pc8j-v9w8), not proof of no other advisory. Version exposure is confirmed from current build graph; exploitability, actual affected call paths and impact on the build/signing trust boundary are NOT established. No ordinary PR or main-push CI, build inputs use trusted committed source and repository's deliberately dispatched workflow. Build processes nevertheless consume external dependency artifacts and must not be assumed safe by scope alone. No forced AGP/global classpath overrides, no broad upgrades without upstream compatibility and input/reachability assessment. Record U-SEC-03 as open risk review, not four newly confirmed APK vulnerabilities, and do not claim a complete dependency advisory clearance. Global advisory API remained unavailable in previous checkpoint; bounded primary-source search is not full scan.
+
+### U4 — exact current production source review
+
+18 additional full Kotlin owner texts read and reviewed; owner matrix updated FULL-U with verified blob identity. Prior report's "partial" counts refer to direct independent semantic review, not missing code. Reviewed:
+- BurstNames/CaptureMetadata/DateRepair/IndexRefreshPolicy: strict recognized naming, calendar and timezone provenance, unknown/ambiguous evidence and explicit scope, no fabricated exact capture instant; release-capability constant and actual native policy remain separately scoped to existing accepted provider coordinator.
+- ConsentBatch/MediaSafety/MediaStreamDigest: exact bounded digest/token and complete URI/state checks, fail-closed missing/stale identity and generation metadata, cancellable 64KiB stream; no substitution for post-mutation proof.
+- FolderRules/OrganizerConfig: path normalization, most-specific exclusion, case-normalized key, collision UTF-8 bounded naming, cursor recovery; strict bounded schema/type/key/depth/path and backup round-trip, no media URIs or queue.
+- DatabaseMigrations/RoomRecovery: sequential 1→20 non-destructive schema changes, historical unknown metadata retained, retry/backoff cancellation and unknown distinct from empty. Schema/Room actual migration tests retain separate evidence.
+- RepairBurstOutcome/MoveStopPresentation: disjoint terminal receipt partitions, cooperative stop semantics, final group proof downgrades provisional success, no journal replay.
+- OrganizerTheme/FolderPicker: fixed semantic palette and neutral photo stage; actual picker approved dedup branch, alias/path distinction, 48dp minimum row, state descriptions, explicit local browser and dialog insets; actual TalkBack not established.
+- GalleryPhotoPreview/SortPresentation/ReviewRangeSelection: exact captured/current identity and bounded pager/zoom, stale selection refusal, truthful scope counts/waiting, range rebasing/eligible intersection, scroll vs hold ownership and cancellation. Prior native tests and approved visual results corroborate covered behavior.
+
+No new justified product correction in these full-read owners. RepairConsentCoordinator also re-examined selected source slices, output was truncated and not counted as complete; remaining full review stays open. 82/103 full, 16 partial/referenced, 5 prior-only, 21 not complete. Source-owner status does not mean every dynamic state or standard passes. Current matrix 122 unique rows, 5 PASS/102 PARTIAL/11 NE/4 NA. Keep A1 alone complete; phase 3, A2 first unfinished. Existing audit directives PENDING, signed release unchanged. No additional CI dispatch, no product or test changes, no user intervention.
