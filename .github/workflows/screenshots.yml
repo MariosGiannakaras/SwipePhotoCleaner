@@ -423,4 +423,4 @@ jobs:
           }
           report debug :app:dependencies --configuration debugRuntimeClasspath
           report release :app:dependencies --configuration releaseRuntimeClasspath
-          report build :app:buildEnvironment
+          report build buildEnvironment :app:buildEnvironment

@@ -72,6 +72,11 @@ dependencies {
         implementation("com.google.protobuf:protobuf-javalite:$protobufRuntimeVersion") {
             because("Minimum fixed 4.x runtime for GHSA-735f-pc8j-v9w8")
         }
+        // MediaPipe transitively resolves 27.0.1-android; keep the Android flavor
+        // and require a security-fixed version without upgrading MediaPipe.
+        implementation("com.google.guava:guava:33.8.0-android") {
+            because("Fix Guava CVE-2020-8908, CVE-2023-2976 and upstream 2026 collection hardening")
+        }
     }
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.8.5")

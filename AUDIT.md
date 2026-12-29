@@ -2,13 +2,17 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 2
+OPEN_BLOCKING_FINDINGS: 3
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
+
+## 2026-12-29 — A2 checkpoint Q / resolved Guava advisory correction
+
+Phase 2/4, 1/5 milestones. Checkpoint Q / new supply-chain finding A2-SEC-02 (G-SEC-02): actual #300 resolved release/debug graph contains MediaPipe transitive Guava 27.0.1-android, in published affected ranges for CVE-2020-8908 and CVE-2023-2976; upstream also released 2026 deserialization and collection hash-flood fixes. Version exposure confirmed; application exploitability not established. Narrow existing Gradle constraint style selects minimum 33.8.0-android; no MediaPipe, Kotlin, SDK, database, permissions or app logic changes. Actual candidate resolution and regression tests NOT_RUN. Extend existing dependency report to root plus app buildEnvironment (prior app report alone had no dependencies). No extra CI jobs. P-F01 scoped test-only correction committed; #300 8/9 remains failed. Four groups source implemented, all integrated validation open. New G-SEC-02 included in next single consolidated rerun. All current audit/release gates PENDING, signed v0.1.26 unchanged. No user action.
 
 ## 2026-12-29 — A2 checkpoint P / completed CI #300 and scoped test correction
 
