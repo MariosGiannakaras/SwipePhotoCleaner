@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-29 — approved audit corrections G-UX-01 and G-UX-02
+
+Suppress a secondary canonical path only when identical to the already displayed primary folder label; keep distinct alias + path, all selection and exclusion behavior. Distinguish native denial/cancellation from generic Burst Ungroup stop; accurately partition verified, refused, unchanged, unresolved and not attempted, preserving user-stop distinction and successful messaging. Retain layout and media safety. Both approved; [numbered mockups, evidence and exact acceptance](whole-app-standards-review-2026-12-29.md). Current implementation/validation status is in STATUS.md; mockups are not runtime evidence.
+
 ## 2026-12-20 — inspected-photo trash shortcut
 
 In Swipe/Sort long-press photo information, use one understated red trash icon at the left of the existing external-viewer action row, away from Done (20 dp glyph with 48 dp touch target, accessible Queue for trash description). Record the exact displayed photo locally, close the information sheet and proceed with the deck. No physical deletion before existing pending-trash Review and explicit Android consent. Preserve title and metadata readability, large-font layout, existing external viewer, video and other information-sheet routes. The existing folder-pair queue menu can expose pending trash when nonempty. This was the approved source-stage concept; its implementation and actual native visual review were subsequently completed in signed v0.1.26 (see STATUS.md and AUDIT.md, integrated CI #299).

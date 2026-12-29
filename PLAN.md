@@ -1,6 +1,10 @@
 # SwipePhotoCleaner
 
-## Current handoff — 2026-12-29
+## Current active delta — 2026-12-29 independent audit
+
+The owner explicitly approved G-UX-01 and G-UX-02; their precise scope, evidence and acceptance criteria are in [the independent standards audit](docs/whole-app-standards-review-2026-12-29.md). Preserve all unrelated behavior and all media safety contracts. G-SEC-01 pins the exact prior Actions commits. Use STATUS.md for changing progress. The prior release completion below is historical; no new release or gate PASS until the new cycle is verified.
+
+## Historical completed handoff — 2026-12-29
 
 **COMPLETE — signed v0.1.26/code27 published; 12/12 milestones, Phase 4/4 PASS.** No unfinished approved implementation. The inspected-photo Trash shortcut and optional All files access for supported foreign shared-media moves are implemented and verified within the agreed app/provider scope. See [STATUS.md](STATUS.md), [AUDIT.md](AUDIT.md), [integrated CI #299](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/51026996233) and [the immutable signed release](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.26). Earlier plans and pending wording below are historical requirements/evidence, not new authorization or outstanding tasks. Preserve all applicable approved behavior and safety gates. Do not start a new cycle, redispatch CI or release without newly approved work or a substantiated regression.
 
