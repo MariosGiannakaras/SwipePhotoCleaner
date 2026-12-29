@@ -486,7 +486,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         val partialOutcome = RepairBurstBatchResult(listOf(verifiedReceipt, uncertain, pendingReceipt),
             RepairBurstStop.EVIDENCE_CHANGED)
         assertFalse(partialOutcome.allVerified)
-        assertEquals("Burst ungroup stopped. Verified 1 of 3; unresolved 1, not started 1.",
+        assertEquals("Burst ungroup stopped. 1 verified · 1 not attempted · 1 unresolved.",
             partialOutcome.completionMessage())
         assertFalse(RepairBurstBatchResult(listOf(verifiedReceipt), RepairBurstStop.INTERRUPTED).allVerified)
         assertFalse(RepairBurstBatchResult(emptyList(), RepairBurstStop.COMPLETE).allVerified)
@@ -594,7 +594,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     withActualConsent(denied.intent.intentSender, approve = false, bridgeIntent = denied.intent) { result ->
                         assertEquals(Activity.RESULT_CANCELED, result)
                         val outcome = coordinator.completeBurstBatch(denied, result, stillReviewed = { true })
-                        assertEquals(RepairBurstStop.REFUSED, outcome.stop)
+                        assertEquals(RepairBurstStop.CONSENT_DENIED_OR_CANCELLED, outcome.stop)
                         assertTrue(outcome.receipts.all { it.result == null })
                         for (uri in uris) assertFalse(granted(uri))
                         untouched()
@@ -838,7 +838,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                         val outcome = requireNotNull(vm.burstUngroupOutcome)
                         assertEquals(selected.name, outcome.items.single().name)
                         assertNull(outcome.items.single().result)
-                        assertEquals("Burst ungroup stopped by request. Verified 0 of 1; unresolved 0, not started 1.",
+                        assertEquals("Burst ungroup stopped by request. 0 verified · 1 not attempted.",
                             outcome.summary)
                     }
                 }
@@ -1446,9 +1446,11 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     assertFalse(vm.repairUiBusy)
                     assertEquals(selected.name, outcome.items.single().name)
                     assertNull(outcome.items.single().result)
+                    assertEquals("Burst ungroup permission denied or cancelled. 0 verified · 1 not attempted.",
+                        outcome.summary)
                 }
                 unchanged()
-                val deniedFeedback = "Burst ungroup stopped. Verified 0 of 1; unresolved 0, not started 1."
+                val deniedFeedback = "Burst ungroup permission denied or cancelled. 0 verified · 1 not attempted."
                 awaitRepairFeedback(scenario, deniedFeedback, present = true)
                 captureRepairScreen(device, "burst-denied")
                 uiTap(device, "burstUngroupDone", "Done")
@@ -1814,7 +1816,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 val denied = requireNotNull(coordinator.requestBurstBatch(review) { true })
                 withActualConsent(denied.intent.intentSender, approve = false) { result ->
                     assertEquals(Activity.RESULT_CANCELED, result)
-                    assertEquals(RepairBurstStop.REFUSED,
+                    assertEquals(RepairBurstStop.CONSENT_DENIED_OR_CANCELLED,
                         coordinator.completeBurstBatch(denied, result, stillReviewed = { true }).stop)
                     assertFalse(granted(selected))
                     assertFalse(granted(peer))

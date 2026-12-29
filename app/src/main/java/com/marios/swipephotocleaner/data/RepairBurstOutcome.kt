@@ -5,7 +5,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 internal enum class RepairBurstStop {
-    COMPLETE, REFUSED, REVIEW_CHANGED, ITEM_STOPPED, EVIDENCE_CHANGED, INTERRUPTED, USER_STOPPED
+    COMPLETE, REFUSED, REVIEW_CHANGED, ITEM_STOPPED, EVIDENCE_CHANGED, INTERRUPTED, USER_STOPPED,
+    CONSENT_DENIED_OR_CANCELLED
 }
 
 /** A null result means NOT_RUN, never success or an inferred rollback. */
@@ -49,12 +50,25 @@ internal data class RepairBurstBatchResult(val receipts: List<RepairBurstReceipt
      * untouched or eligible for an automatic retry. */
     fun completionMessage(): String {
         val verified = receipts.count { it.result == RepairExecutionResult.VERIFIED }
+        if (allVerified)
+            return "Selected burst frames verified in Android MediaStore: $verified of ${receipts.size}."
+        val notAttempted = receipts.count { it.result == null }
+        val refused = receipts.count { it.result == RepairExecutionResult.REFUSED }
+        val unchanged = receipts.count { it.result == RepairExecutionResult.UNCHANGED }
         val unresolved = receipts.count { it.result == RepairExecutionResult.UNRESOLVED }
-        val notStarted = receipts.size - verified - unresolved
-        return if (allVerified)
-            "Selected burst frames verified in Android MediaStore: $verified of ${receipts.size}."
-        else (if (stop == RepairBurstStop.USER_STOPPED) "Burst ungroup stopped by request." else "Burst ungroup stopped.") +
-            " Verified $verified of ${receipts.size}; " +
-            "unresolved $unresolved, not started $notStarted."
+        val reason = when (stop) {
+            RepairBurstStop.CONSENT_DENIED_OR_CANCELLED -> "Burst ungroup permission denied or cancelled."
+            RepairBurstStop.USER_STOPPED -> "Burst ungroup stopped by request."
+            RepairBurstStop.COMPLETE -> "Burst ungroup result incomplete."
+            else -> "Burst ungroup stopped."
+        }
+        val summary = buildList {
+            add("$verified verified")
+            add("$notAttempted not attempted")
+            if (refused > 0) add("$refused refused")
+            if (unchanged > 0) add("$unchanged unchanged")
+            if (unresolved > 0) add("$unresolved unresolved")
+        }.joinToString(" · ")
+        return "$reason $summary."
     }
 }

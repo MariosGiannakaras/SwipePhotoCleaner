@@ -156,7 +156,8 @@ internal fun BurstUngroupResultDialog(outcome: BurstUngroupUiOutcome, onClose: (
                         Text(when (item.result) {
                             RepairExecutionResult.VERIFIED -> "Verified name: ${item.proposedName}"
                             RepairExecutionResult.UNRESOLVED -> "Outcome unresolved · review current gallery"
-                            RepairExecutionResult.REFUSED, RepairExecutionResult.UNCHANGED -> "No rename verified"
+                            RepairExecutionResult.REFUSED -> "Rename refused · review again"
+                            RepairExecutionResult.UNCHANGED -> "Unchanged · no rename performed"
                             null -> "Not attempted"
                         }, style = MaterialTheme.typography.bodySmall)
                     }

@@ -508,7 +508,11 @@ internal class RepairConsentCoordinator(
         suspend fun currentSelection(): Boolean =
             withContext(Dispatchers.Main.immediate) { stillReviewed() }
         try {
-            if (resultCode != Activity.RESULT_OK || !currentSelection() ||
+            if (resultCode != Activity.RESULT_OK) {
+                stop = RepairBurstStop.CONSENT_DENIED_OR_CANCELLED
+                return@withLock result()
+            }
+            if (!currentSelection() ||
                 !MediaBatchRuntime.ownsIndexReservation(request.owner) ||
                 review.photos.any { !hasWriteGrant(it.uri) } || !freshBatch(review) ||
                 !currentSelection() || review.photos.any { !hasWriteGrant(it.uri) }) return@withLock result()

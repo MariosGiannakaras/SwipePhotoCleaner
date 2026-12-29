@@ -15,20 +15,36 @@ internal suspend fun repairBurstOutcomeChecks(): Int {
             }, stop)
             val verified = seq.count { it == RepairExecutionResult.VERIFIED }
             val unresolved = seq.count { it == RepairExecutionResult.UNRESOLVED }
-            val notStarted = seq.count {
-                it == null || it == RepairExecutionResult.REFUSED || it == RepairExecutionResult.UNCHANGED
-            }
+            val notAttempted = seq.count { it == null }
+            val refused = seq.count { it == RepairExecutionResult.REFUSED }
+            val unchanged = seq.count { it == RepairExecutionResult.UNCHANGED }
+            check(verified + unresolved + notAttempted + refused + unchanged == seq.size)
             val success = stop == RepairBurstStop.COMPLETE && seq.isNotEmpty() && verified == seq.size
             check(result.allVerified == success)
+            val reason = when (stop) {
+                RepairBurstStop.CONSENT_DENIED_OR_CANCELLED -> "Burst ungroup permission denied or cancelled."
+                RepairBurstStop.USER_STOPPED -> "Burst ungroup stopped by request."
+                RepairBurstStop.COMPLETE -> "Burst ungroup result incomplete."
+                else -> "Burst ungroup stopped."
+            }
             val expected = if (success) "Selected burst frames verified in Android MediaStore: $verified of ${seq.size}."
-                else (if (stop == RepairBurstStop.USER_STOPPED) "Burst ungroup stopped by request." else "Burst ungroup stopped.") +
-                    " Verified $verified of ${seq.size}; unresolved $unresolved, not started $notStarted."
+                else "$reason $verified verified · $notAttempted not attempted" +
+                    (if (refused > 0) " · $refused refused" else "") +
+                    (if (unchanged > 0) " · $unchanged unchanged" else "") +
+                    (if (unresolved > 0) " · $unresolved unresolved" else "") + "."
             check(result.completionMessage() == expected)
             cases++
         }
         if (seq.size < 3) for (state in states) exercise(seq + state)
     }
     exercise(emptyList())
+    val mixed = RepairBurstBatchResult(states.mapIndexed { i, state ->
+        RepairBurstReceipt("synthetic:mixed:$i", state)
+    }, RepairBurstStop.ITEM_STOPPED)
+    check(!mixed.allVerified)
+    check(mixed.completionMessage() ==
+        "Burst ungroup stopped. 1 verified · 1 not attempted · 1 refused · 1 unchanged · 1 unresolved.")
+    cases++
     for (state in states.filter { it != RepairExecutionResult.UNRESOLVED }) {
         var invoked = false
         val receipt = RepairBurstReceipt("synthetic:invalid", state)

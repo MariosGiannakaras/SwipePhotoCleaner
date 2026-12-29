@@ -1527,7 +1527,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                             RepairBurstBatchResult(review.photos.map { photo ->
                                 RepairBurstReceipt(photo.uri.toString(),
                                     RepairExecutionResult.UNRESOLVED.takeIf { executionEntered })
-                            }, RepairBurstStop.REFUSED)
+                            }, if (consentCode != null && consentCode != Activity.RESULT_OK)
+                                RepairBurstStop.CONSENT_DENIED_OR_CANCELLED else RepairBurstStop.INTERRUPTED)
                         }
                         try {
                             dao.finishRepairHistory(historyRows, outcome?.receipts?.map { it.photoUri },
