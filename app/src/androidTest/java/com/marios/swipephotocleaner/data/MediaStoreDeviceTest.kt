@@ -3600,12 +3600,42 @@ class MediaStoreDeviceTest {
                     val deadline = SystemClock.uptimeMillis() + 12_000
                     var stable = 0
                     while (SystemClock.uptimeMillis() < deadline) {
-                        val observed = freshNativeNodes(setOf(tag))[tag]
-                        val state = observed?.stateDescription
-                        // The searched, unaliased row must retain one exact
-                        // canonical path in its merged accessible text, not two.
-                        val pathCount = observed?.text?.let { Regex(Regex.escape(path)).findAll(it).count() }
-                        stable = if (state == expected && pathCount == 1) stable + 1 else 0
+                        // Android exports Compose's unmerged native tree.
+                        // Read the exact tagged row and its visible descendants
+                        // in one fresh snapshot; never count other folder rows.
+                        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                        val rootNode = freshNativeRoot(automation)
+                        var observed: Pair<String?, Int>? = null
+                        var matches = 0
+                        fun countPath(node: AccessibilityNodeInfo): Int? {
+                            if (!node.isVisibleToUser) return 0
+                            var count = node.text?.toString()?.let {
+                                Regex(Regex.escape(path)).findAll(it).count()
+                            } ?: 0
+                            for (i in 0 until node.childCount) {
+                                val child = node.getChild(i) ?: return null
+                                try { count += countPath(child) ?: return null }
+                                finally { child.recycle() }
+                            }
+                            return count
+                        }
+                        fun inspect(node: AccessibilityNodeInfo) {
+                            if (node.viewIdResourceName == tag) {
+                                matches++
+                                if (node.isVisibleToUser && node.isEnabled && node.isClickable) {
+                                    val count = countPath(node)
+                                    if (count != null)
+                                        observed = node.stateDescription?.toString() to count
+                                }
+                                return
+                            }
+                            for (i in 0 until node.childCount) {
+                                val child = node.getChild(i) ?: continue
+                                try { inspect(child) } finally { child.recycle() }
+                            }
+                        }
+                        if (rootNode != null) try { inspect(rootNode) } finally { rootNode.recycle() }
+                        stable = if (matches == 1 && observed == (expected to 1)) stable + 1 else 0
                         if (stable >= 2) return
                         SystemClock.sleep(150)
                     }
