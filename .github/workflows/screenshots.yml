@@ -28,6 +28,10 @@ jobs:
     # Primary connected lane already owns the strict owned-media and JVM checks.
     if: github.ref == 'refs/heads/ci-emulator'
     uses: ./.github/workflows/repair-probe.yml
+  compatibility:
+    # Bounded older-platform coverage within the same deliberate batch.
+    if: github.ref == 'refs/heads/ci-emulator'
+    uses: ./.github/workflows/audit-compatibility.yml
   validate:
     name: Kotlin/Android validation (${{ matrix.lane }}${{ matrix.lane == 'viewport' && format(' / {0}', matrix.viewport_profile) || '' }})
     runs-on: ubuntu-latest

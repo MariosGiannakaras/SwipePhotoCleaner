@@ -1,0 +1,61 @@
+name: Audit older Android compatibility
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    name: API ${{ matrix.api }} scoped native compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34]
+    env:
+      SPC_COMPAT_API: ${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '9.6.0'
+          cache-read-only: true
+      - name: Validate bounded compatibility harness
+        run: |
+          bash -n tools/run-audit-compatibility.sh
+          python3 tools/test-d24-instrumentation.py
+      - name: Install exact Android SDK for compilation
+        run: |
+          bash tools/install-android-sdk.sh
+          echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/cmdline-tools/22.0/bin" >> "$GITHUB_PATH"
+      - name: Prepare disposable debug app and test APKs
+        run: |
+          bash tools/prepare-protobuf.sh
+          bash tools/prepare-d24-runtime.sh
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=2 --stacktrace
+          python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 27 --version 0.1.26 --debug
+      - name: Enable hardware-accelerated emulator
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run existing provider and Home tests on older Android
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          avd-name: test
+          cores: 2
+          ram-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/run-audit-compatibility.sh "$SPC_COMPAT_API"

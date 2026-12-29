@@ -78,9 +78,13 @@ class MediaStoreDeviceTest {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         // This suite exercises fully authorized move/collision operations.
         // The independent SelectedPhotosDeviceTest owns actual limited/denied access.
+        val readPermission = if (android.os.Build.VERSION.SDK_INT >= 33)
+            Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
         InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
-            context.packageName, Manifest.permission.READ_MEDIA_IMAGES
+            context.packageName, readPermission
         )
+        assertEquals(android.content.pm.PackageManager.PERMISSION_GRANTED,
+            context.checkSelfPermission(readPermission))
         if (android.os.Build.VERSION.SDK_INT >= 33)
             InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
                 context.packageName, Manifest.permission.POST_NOTIFICATIONS)
@@ -7548,8 +7552,7 @@ class MediaStoreDeviceTest {
     }
 
     @Test fun realHomeHeaderIsBelowAndroidStatusBarInset() {
-        InstrumentationRegistry.getInstrumentation().uiAutomation
-            .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        // prepare() grants the actual supported API-specific read permission.
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
@@ -7560,7 +7563,7 @@ class MediaStoreDeviceTest {
                 inset.set(activity.window.decorView.rootWindowInsets
                     ?.getInsets(WindowInsets.Type.statusBars())?.top ?: 0)
             }
-            assertTrue("Android 35 status bar inset should be present", inset.get() > 0)
+            assertTrue("Android status bar inset should be present", inset.get() > 0)
             assertTrue(
                 "Home title overlaps status bar: titleTop=${title!!.visibleBounds.top}, " +
                 "statusBarInset=${inset.get()}",
