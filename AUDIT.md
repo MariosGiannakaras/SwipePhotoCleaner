@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-30 — A2 checkpoint AM / independent compilation preflight ordering
+
+Phase 3/4, 1/5 audit milestones. Checkpoint AM: isolated build-security diagnostic 6e15ea0 prepared; workflow-only delta to collect independent production debug/release compile, final merged manifest and component inventory before JVM-only runtime provisioning. Existing full host/compile/lint/JVM and release lint checks retained, no test waiver. Local exact YAML, all Bash run-body and embedded Python syntax, pinned actions/trigger/order checks PASS; Git blob 427929733a70d9ffc7d9da132f141c969ba0a02e. Prior run actual fixed 117-coordinate OSV zero, app graphs unchanged, host checks PASS; compatibility still NOT_RUN. Justified targeted validation (not blind identical retry after Maven 429), no product/release change. 52 PASS/63 PARTIAL/2 NE/5 NA. No owner action.
+
 ## 2026-12-30 — A2 checkpoint AL / verified build advisory mitigation graph, upstream download block
 
 Phase 3/4, 1/5 audit milestones. Checkpoint AL: corrected diagnostic run 52622369007 at 84b6366 completed FAILURE solely at exact Robolectric unit-test runtime provisioning: Maven Central HTTP 429 for nativeruntime-dist-compat:1.0.20 after all three bounded attempts. Actual Gradle graph verification PASS, all seven build-classpath pins selected, unchanged exact debug/release inventories (142/137), 117 unique build coordinates queried in OSV with zero matches, full host checks PASS (218 JVM method source inventory, native [42,31,1], screen [107,83,0]); protobuf and Android-test runtime provisioning PASS. Compile/lint/manifest/JVM/release compile NOT_RUN. U-SEC-03 candidate demonstrates Maven version mitigation, not compatibility/sign-off; no production change or accepted exception. Preserve #301 integrated evidence. 52 PASS/63 PARTIAL/2 NE/5 NA. No immediate blind retry; collect independent compile and manifest evidence before JVM-only provisioning at next justified validation. No APK/signing/release; no user action.
