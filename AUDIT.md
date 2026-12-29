@@ -10,6 +10,12 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-29 — A2 checkpoint H / critical policy and security review
+
+A2 checkpoint H: 1/5 audit milestones, Phase 1/4. Exact-blob isolated Kotlin H-TEST-01 geometry 34616 calls PASS (22366 valid returned, 12250 valid rejections including invalid inputs); H-TEST-02 gesture/animation policy 64080 cases PASS. Direct image/cache/permission/decision/source-scope and gesture review; 103 exact production Kotlin owners inventoried (FULL-H=10, TARGETED-H=11, A2-REFERENCED=19, H1-ONLY=63; not complete independent audit). Threat model TM-01–10 mapped, SE-01 documentary PASS; SE-16/PF-09 optional non-adoption decisions justified PASS. Public protobuf/AndroidSVG/MediaPipe triage found no new substantiated dependency correction. Matrix PASS=4/PARTIAL=102/NE=12/NA=4/FAIL=0/NR=0/EX=0. All three groups source implemented, full candidate validation pending; no new app code/CI/version/APK/release changes. Existing 329 historical captures fully reviewed, not fresh verification. Remaining A2 exact-source owners, accessibility, compatibility, resolved graph, real resource and candidate gates. Checkout DNS, Gradle/SDK/emulator unavailable. No user action required.
+
+[Detailed evidence and exact owner inventory](docs/whole-app-standards-review-2026-12-29.md).
+
 ## 2026-12-29 — A2 checkpoint G / exact-blob JVM evidence and dependency configuration
 
 A2 checkpoint G: owner approval recorded for G-UX-01 and G-UX-02; both source corrections on main (1f71e73, 61a62b5), isolated exact-blob Burst outcome test 1265/1265 PASS with kotlinc-jvm 1.9.0/JRE21 and local coroutines jar, including unchanged safety assertions. G-UX-01 static 48-case policy model PASS; actual Compose/native checks NOT_RUN. Direct candidate build/dependency configuration and historical provisioning evidence reviewed; full resolved transitive graph/advisory review and actual candidate build/lint/native/runtime/visual evidence remain pending. No new actionable dependency defect substantiated; no library upgrade. G-SEC-01 source implemented/validation pending. All three groups remain open for validation. A2 OPEN, 1/5 audit milestones, Phase 1/4; matrix PASS=1/PARTIAL=103/NE=14/NA=4/FAIL=0/NR=0/EX=0. No new CI, version, APK or release. Local checkout DNS failure; Gradle/SDK/emulator unavailable. Continue remaining independent source, accessibility, dependency and performance coverage and exact-source pre-CI checklist before consolidated CI.
