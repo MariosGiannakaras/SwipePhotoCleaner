@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-29 — A2 checkpoint Y / matched performance preflight
+
+Phase 3/4, 1/5 audit milestones. Checkpoint Y: T-PF-01 targeted native measurement preflight completed within connector/local-host capability; one indispensable isolated CI workflow prepared at e694ac8147d0712ec7e54a50ca58178ab225fe7d for ci-audit-perf, not a second integrated run. Exact baseline 893c098 and candidate 174d25e; identical A05 fixture blob d621c04; eight trials in balanced A B B A B A A B order on a single disposable emulator. Parser exact blob 4a4c60a self-test PASS; shell exact blob 3205ecc bash -n PASS. Native/build measurement NOT_RUN until actual workflow results. No main product, integrated workflow or release change; remaining criteria reconciliation continues. No user action.
+
 ## 2026-12-29 — A2 checkpoint X / complete Kotlin source coverage
 
 Phase 3/4, 1/5 audit milestones. Checkpoint X: all 103/103 current Kotlin owner files have complete independent source reviews recorded, including all 2997 lines of Screens, 1679 of MainActivity, 1725 of OrganizerViewModel, 1313 of PhotoWidgets and 684 of SimilaritySheet. No additional substantiated product correction. #301 exact candidate remains 9/9 required CI PASS; T-PF-01 and U-SEC-03 remain open. Source coverage complete, not equivalence to 122 criterion acceptance; criterion and resources/compatibility/accessibility/security evidence reconciliation and bounded performance comparison next. No product/test/CI/release change or user action.
