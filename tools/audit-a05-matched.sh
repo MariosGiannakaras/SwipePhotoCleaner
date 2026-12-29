@@ -6,8 +6,8 @@ test "${GITHUB_REF:-}" = refs/heads/ci-audit-perf
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 adb shell getprop ro.build.fingerprint
-sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-"$sdk_root/emulator/emulator" -version
+# The emulator-runner launch log already identifies the executable and version.
+# Do not launch a second QEMU process outside its configured library environment.
 free -m
 app=com.marios.swipephotocleaner
 runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
