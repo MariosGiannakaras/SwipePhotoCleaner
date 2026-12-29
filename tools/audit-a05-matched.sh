@@ -6,7 +6,8 @@ test "${GITHUB_REF:-}" = refs/heads/ci-audit-perf
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 adb shell getprop ro.build.fingerprint
-emulator -version
+sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+"$sdk_root/emulator/emulator" -version
 free -m
 app=com.marios.swipephotocleaner
 runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
