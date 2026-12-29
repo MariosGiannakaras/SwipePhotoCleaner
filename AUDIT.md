@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-29 — A2 checkpoint AK / corrected build security diagnostic
+
+Phase 3/4, 1/5 audit milestones. Checkpoint AK: corrected isolated U-SEC-03 diagnostic actually dispatched as run 52622369007, exact 84b6366 on ci-audit-build-security, status in_progress, conclusion pending. First attempt real Gradle resolution succeeded (7 selected build pins, unchanged 142 debug/137 release coordinates), but diagnostic parser failed; no prior OSV/compile/JVM success claimed. Corrected parser and manifest inventory syntax locally verified, all previous acceptance checks retained. No production modification; #301 integrated evidence unchanged. 52 PASS/63 PARTIAL/2 NE/5 NA. No signing or APK packaging/release; no user action.
+
 ## 2026-12-29 — A2 checkpoint AJ / actual build graph and corrected diagnostic parser
 
 Phase 3/4, 1/5 audit milestones. Checkpoint AJ: isolated U-SEC-03 run 52620853310 completed FAILURE in diagnostic parser, not Gradle resolution or app tests. All three Gradle reports completed SUCCESS; independent complete log parsing confirms exact 142 debug/137 release Maven coordinate sets unchanged, build 117 coordinates (11 removed, 12 added), all seven proposed pins selected. Compose BOM versionless request exposed parser defect; corrected exact case plus positive/negative versionless tests, local parser/YAML/shell/Python syntax PASS. Diagnostic 84b6366 changes only parser/workflow, retains build proposal unchanged and adds merged release component inventory after compile. OSV and host/JVM/release compile NOT_RUN; one justified corrected host-only run pending dispatch. U-SEC-03 remains open. 52 PASS/63 PARTIAL/2 NE/5 NA; integrated #301 unchanged. No main product, signing, APK or release change. No user action.
