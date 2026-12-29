@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-29 — A2 checkpoint AE / matched performance investigation closed
+
+Phase 3/4, 1/5 audit milestones. Checkpoint AE: isolated matched A05 run 52613612991 exact diagnostic b96488d completed SUCCESS, all 8/8 actual exact instrumentation/owned Date/Burst traces and equal fixture checks PASS. Baseline/candidate medians scan 3.5/4ms, verified move 55.5/51ms, preview 32.5/32ms, hash 6/6.5ms. T-PF-01 investigated and CLOSED as no material regression reproduced in this bounded 49-row comparison; not general performance certification. #301 9/9 required CI, 218 JVM/74 regular native, 329 captures and 103/103 Kotlin/18 XML review unchanged. Matrix 52 PASS/63 PARTIAL/2 NE/5 NA; broader performance/compatibility/accessibility gaps and U-SEC-03 remain open. No product change, no integrated rerun or release. Read-only OSV draft 0f818d6 ready for deliberate host-only query, actual lookup not yet run. No user action.
+
 ## 2026-12-29 — A2 checkpoint AD / dependency inventory and accessible action evidence
 
 Phase 3/4, 1/5 audit milestones. Checkpoint AD: 52 PASS/63 PARTIAL/2 NE/5 NA of 122; AC-12 upgraded NE→PARTIAL using existing actual #301 semantic/action evidence, not TalkBack certification. Resolved dependency inventory prepared from exact #301 log: 142 debug, 137 release, 116 build, 260 distinct Maven version coordinates, no unparsed nonconstraint edge. Bounded OSV lookup diagnostic draft 0f818d633271c01847b68282392330d4119de39c prepared and locally self-tested, not dispatched while fourth matched performance run 52613612991 is active. Actual public advisory lookup NOT_RUN (local DNS, connector/API and web access limitations); U-SEC-03 remains open. No product/test/integrated workflow/release change. Next actual performance result, then independent bounded advisory lookup if still required and remaining accessibility/API evidence. No user action.
