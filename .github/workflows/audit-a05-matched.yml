@@ -1,0 +1,182 @@
+name: Audit A05 matched performance
+on:
+  push:
+    branches: [ci-audit-perf]
+permissions:
+  contents: read
+concurrency:
+  group: spc-audit-perf
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '893c098f9d0771592348ddc733e92386c19660f9'
+          path: audit-baseline
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '174d25e37b93a02c53c1584468f05edd9828b7bb'
+          path: audit-candidate
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '9.6.0'
+          cache-disabled: true
+      - name: Verify exact sources and harness syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C audit-baseline rev-parse HEAD)" = '893c098f9d0771592348ddc733e92386c19660f9'
+          test "$(git -C audit-candidate rev-parse HEAD)" = '174d25e37b93a02c53c1584468f05edd9828b7bb'
+          for tree in audit-baseline audit-candidate; do
+            test "$(git -C "$tree" rev-parse HEAD:app/src/androidTest/java/com/marios/swipephotocleaner/data/MediaPerformanceDeviceTest.kt)" = d621c04b9c343554ef7b7c97036bbe6bdada28cc
+            test -z "$(git -C "$tree" status --porcelain)"
+          done
+          bash -n tools/audit-a05-matched.sh
+          python3 tools/audit-a05-metrics.py --self-test
+          python3 tools/test-android-sdk-install.py
+      - name: Install Android SDK 37.2 with stable command-line tools
+        run: bash tools/install-android-sdk.sh
+      - name: Enable hardware-accelerated Android emulator
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Reclaim disposable runner disk space for Android 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          # API 37.2 requires a 7.2 GiB AVD userdata partition in addition
+          # to its installed image. The previous runner had only 2.6 GiB free.
+          # Only the GitHub-hosted, disposable VM may be cleaned.
+          if [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+            echo "::error::Refusing to remove preinstalled tools on a non-hosted runner"
+            exit 1
+          fi
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Disk before removing unused preinstalled toolchains:"
+          df -h "$HOME" "$sdk_root"
+          # Neither application module builds native code or needs .NET,
+          # Haskell or Boost. Preserve Gradle, Java, Android platforms,
+          # build-tools, cmdline-tools, emulator and platform-tools.
+          for path in /usr/share/dotnet /opt/ghc /usr/local/share/boost "$sdk_root/ndk"; do
+            if [[ -d "$path" ]]; then
+              echo "Reclaiming unused hosted runner toolchain: $path"
+              sudo rm -rf -- "$path"
+            fi
+          done
+          echo "Disk after cleanup (before image installation):"
+          df -h "$HOME" "$sdk_root"
+      - name: Resolve available stable Android 17 system image with modern SDK tools
+        id: android17_image
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          trap 'echo "::error::Android 17 resolver exited at line $LINENO (status $?)"' ERR
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          # Same absolute SDK discovery that succeeded in the SDK 35 step.
+          # Hosted setup does not guarantee sdkmanager is already on PATH.
+          sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [[ -z "$sdkmanager_bin" || ! -x "$sdkmanager_bin" ]]; then
+            echo "::error::No executable sdkmanager under $sdk_root/cmdline-tools"
+            exit 1
+          fi
+          echo "Android 17 resolver: using $sdkmanager_bin"
+          sdk_version() {
+            local raw parsed
+            raw="$("$1" --sdk_root="$sdk_root" --version)" || return 1
+            parsed="$(printf '%s\n' "$raw" | awk '{ gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0); if ($0 ~ /^[0-9]+(\.[0-9]+)*$/) v=$0 } END { print v }')"
+            if [[ -z "$parsed" ]]; then
+              echo "::error::Unrecognized sdkmanager version: $raw" >&2
+              return 1
+            fi
+            printf '%s\n' "$parsed"
+          }
+          version="$(sdk_version "$sdkmanager_bin")"
+          echo "Android 17 resolver: installed tools $version"
+          # Major.Minor API packages require modern avdmanager, not hosted 12.x.
+          if (( ${version%%.*} < 22 )); then
+            echo "Android 17 resolver: installing command-line tools 22.0"
+            "$sdkmanager_bin" --sdk_root="$sdk_root" --install "cmdline-tools;22.0" --channel=0
+            sdkmanager_bin="$sdk_root/cmdline-tools/22.0/bin/sdkmanager"
+          fi
+          tool_bin="$(dirname "$sdkmanager_bin")"
+          if [[ ! -x "$sdkmanager_bin" || ! -x "$tool_bin/avdmanager" ]]; then
+            echo "::error::SDK tools missing after resolver setup: $tool_bin"
+            exit 1
+          fi
+          version="$(sdk_version "$sdkmanager_bin")"
+          if (( ${version%%.*} < 22 )); then
+            echo "::error::Expected SDK tools 22 or newer; got $version"
+            exit 1
+          fi
+          echo "Android 17 resolver: modern tools $version at $tool_bin"
+          export PATH="$tool_bin:$PATH"
+          printf '%s\n' "$tool_bin" >> "$GITHUB_PATH"
+          echo "Android 17 resolver: querying stable SDK catalog"
+          # sdkmanager publishes separate major.minor runtime image identifiers;
+          # do not force the runner to install a nonexistent android-37 platform.
+          "$sdkmanager_bin" --sdk_root="$sdk_root" --list --channel=0 > "$RUNNER_TEMP/spc-sdk-packages.txt"
+          package="$(awk -F '|' '{ p=$1; gsub(/^[[:space:]]+|[[:space:]]+$/, "", p); if (p ~ /^system-images;android-37(\.[0-9]+)?;google_apis(_ps16k)?;x86_64$/) print p }' "$RUNNER_TEMP/spc-sdk-packages.txt" | sort -Vu | tail -n 1)"
+          if [[ -z "$package" ]]; then
+            echo "::error::No stable Android 17 x86_64 Google APIs system image is available"
+            grep -E 'system-images;android-37([.]|;)' "$RUNNER_TEMP/spc-sdk-packages.txt" || true
+            exit 1
+          fi
+          IFS=';' read -r _ api_package target _arch <<< "$package"
+          printf 'api=%s\ntarget=%s\npackage=%s\n' "${api_package#android-}" "$target" "$package" >> "$GITHUB_OUTPUT"
+          echo "Selected Android 17 image: $package"
+      - name: Build both exact debug app and test APK pairs before emulator boot
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tree in audit-baseline audit-candidate; do
+            (
+              cd "$tree"
+              bash tools/prepare-protobuf.sh
+              bash tools/prepare-d24-runtime.sh
+              gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug --no-daemon --max-workers=2 --stacktrace
+              python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 27 --version 0.1.26 --debug
+              sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+              git diff --exit-code HEAD
+            )
+          done
+          python3 -m venv "$RUNNER_TEMP/spc-visual-env"
+          "$RUNNER_TEMP/spc-visual-env/bin/python" -m pip install --disable-pip-version-check Pillow==12.1.1
+          echo "$RUNNER_TEMP/spc-visual-env/bin" >> "$GITHUB_PATH"
+      - name: Select emulator CPU count
+        id: emulator_cpu
+        shell: bash
+        run: |
+          set -euo pipefail
+          available="$(nproc)"
+          (( available >= 2 ))
+          cores=$(( available > 3 ? 3 : 2 ))
+          printf 'cores=%s\n' "$cores" >> "$GITHUB_OUTPUT"
+          echo "Guest cores=$cores of $available"
+      - name: Measure unchanged A05 method in balanced A B B A B A A B order
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          system-image-api-level: ${{ steps.android17_image.outputs.api }}
+          target: ${{ steps.android17_image.outputs.target }}
+          arch: x86_64
+          profile: pixel_7
+          avd-name: test
+          cores: ${{ steps.emulator_cpu.outputs.cores }}
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/audit-a05-matched.sh
