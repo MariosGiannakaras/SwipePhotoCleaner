@@ -410,7 +410,7 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `data/AnalysisLane.kt` | `517b62fbb43225aa7f982cc62e1c9ef0d4a74632` | FULL-H | Remaining caller/runtime checks per criterion |
 | `data/AppDatabase.kt` | `e262a600ba57a2c83cb923e179ce598572441687` | H1-ONLY | Independent A2 semantic review pending |
 | `data/BurstGroups.kt` | `0cdb331d23c1e2c26eddafed12f7750d6bfd2625` | FULL-I | Remaining caller/runtime checks per criterion |
-| `data/ComparisonAnalysis.kt` | `65ea6c43fedc73034dce53413d0d54d9ffe7569e` | TARGETED-H | Complete semantic review outside recorded slices |
+| `data/ComparisonAnalysis.kt` | `65ea6c43fedc73034dce53413d0d54d9ffe7569e` | FULL-V | Prior turn completed exact source reads; V records durable checkpoint, not independent dynamic verification |
 | `data/DatabaseMigrations.kt` | `16fcc21d1ad2612c8acc211f7458ef0a5e0a60e4` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `data/DateRepairIndexRefresh.kt` | `7676df2f5fe1a25972147df69e40f8e979480e69` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `data/DateRepairReader.kt` | `2b42557195e5273bb6a8f0ddb5cbf5b25d260202` | FULL-J | Complete text read at J; semantic scope recorded below |
@@ -419,14 +419,14 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `data/DuplicateFolders.kt` | `0c4d20e3347fb09ea9fa616ab355ca44e870ebd0` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `data/Entities.kt` | `dbd717f95436cd21223f199acbdf4e3abb8d02d3` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `data/MediaBatchRuntime.kt` | `afacb82c8ce2db1783484c3e41c787cf64b50088` | FULL-H | Remaining caller/runtime checks per criterion |
-| `data/MediaBatchService.kt` | `4c9cc005baba6449861901b16761cab7b8422338` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
-| `data/MediaCatalog.kt` | `91db64c77127bd1e741b5f6207f22f3ceeedf4ec` | TARGETED-H | Complete semantic review outside recorded slices |
-| `data/MediaOperations.kt` | `8fc3f55f15349c59024121a1e00a5cfac37e2b57` | TARGETED-H | Complete semantic review outside recorded slices |
+| `data/MediaBatchService.kt` | `4c9cc005baba6449861901b16761cab7b8422338` | FULL-V | Prior turn completed exact source reads; V records durable checkpoint, not independent dynamic verification |
+| `data/MediaCatalog.kt` | `91db64c77127bd1e741b5f6207f22f3ceeedf4ec` | FULL-V | Prior turn completed exact source reads; V records durable checkpoint, not independent dynamic verification |
+| `data/MediaOperations.kt` | `8fc3f55f15349c59024121a1e00a5cfac37e2b57` | FULL-V | Prior turn completed exact source reads; V records durable checkpoint, not independent dynamic verification |
 | `data/MediaStreamDigest.kt` | `ec3c6afa7763fe3b772f1f15b8e969ed208b37c2` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `data/OperationNotification.kt` | `b6e116b1404ba3a98feaa2662a53ef7d70c62139` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `data/OrganizerConfig.kt` | `8a3015369a9aa37328ad8102f0bebed65e008759` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `data/PhotoDifferenceReader.kt` | `e7c17003de2784b77b12f7420310d8611cd48302` | FULL-H | Remaining caller/runtime checks per criterion |
-| `data/PreviewDecoders.kt` | `2132bc5d8481a129ad7712a27196b11b090347d7` | TARGETED-H | Complete semantic review outside recorded slices |
+| `data/PreviewDecoders.kt` | `2132bc5d8481a129ad7712a27196b11b090347d7` | FULL-V | Prior turn completed exact source reads; V records durable checkpoint, not independent dynamic verification |
 | `data/RepairAndroidPort.kt` | `b752e49460c68f41a6caf2646c9fa326e6fce53d` | TARGETED-J | Selected visible source slices read in J; complete review not claimed |
 | `data/RepairBatchProgress.kt` | `29e1348662dc1a519b878695aed35131709ae4fb` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `data/RepairBurstOutcome.kt` | `5369ebf8328fa5c5cc32605c2ee99065ccce45d5` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
@@ -434,7 +434,7 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `data/RepairConsentLifecycle.kt` | `a8cd84c0bcb9848d2dc7e14493bf1e53097d31d2` | FULL-K | Complete text read at K; direct evidence and remaining runtime scope below |
 | `data/RepairDateBatchOutcome.kt` | `84ef3b16980cb68e3ad092d5b5cc2ed51bacbf49` | FULL-K | Complete text read at K; direct evidence and remaining runtime scope below |
 | `data/RepairDescriptorTimestampWriter.kt` | `3aa16a6980540648d1993fe847600b09ae3fe4a5` | FULL-K | Complete text read at K; direct evidence and remaining runtime scope below |
-| `data/RepairEvidenceReader.kt` | `bd27f292f83447f03621b60c8c97730b709642bc` | TARGETED-J | Selected visible source slices read in J; complete review not claimed |
+| `data/RepairEvidenceReader.kt` | `bd27f292f83447f03621b60c8c97730b709642bc` | FULL-V | Prior turn completed exact source reads; V records durable checkpoint, not independent dynamic verification |
 | `data/RepairInventoryReader.kt` | `7b3184a8b15a062e46a1a2fbcd69abd7a995ac60` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `data/RepairJournalEntry.kt` | `7e770ab58d77b07793603aaec5627761609a1adc` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `data/RepairOperationHistory.kt` | `b52910f2a6a9f284e1800cee17f96d56ffff3883` | FULL-K | Complete text read at K; direct evidence and remaining runtime scope below |
@@ -445,7 +445,7 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `data/StorageAccounting.kt` | `aba9eef602fe7e89f98535d83a43acbf3a2e0ce3` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `data/StorageUsage.kt` | `8ae211772b5894d0d63798043681c581e18d90ea` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `data/XmpDateHints.kt` | `a2f858cea61e7276560d07580e4e7b1a467dbdfc` | FULL-J | Complete text read at J; semantic scope recorded below |
-| `ui/AlbumPreviewScreen.kt` | `2f6b0444edb0cfdd1d47827659951e340bd5e030` | TARGETED-H | Complete semantic review outside recorded slices |
+| `ui/AlbumPreviewScreen.kt` | `2f6b0444edb0cfdd1d47827659951e340bd5e030` | FULL-V | Prior turn completed exact source reads; V records durable checkpoint, not independent dynamic verification |
 | `ui/BurstUngroupDialog.kt` | `830f4dde005a33b273016888699d44cd700a02e1` | FULL-K | Complete text read at K; direct evidence and remaining runtime scope below |
 | `ui/CalendarRangeDialog.kt` | `fab3b8e17f23ba59606bcd98ae4b162b43957ea2` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/CompactControls.kt` | `3c1fde2af677da9b7297a52781b12b5aa1a1d393` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
@@ -461,14 +461,14 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `ui/GalleryPhotoPreview.kt` | `49f7d2b0c3e886add7f727884eabbc9baf83a2eb` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `ui/GalleryPresentation.kt` | `2773c0a32a69c09e9f6c97822c6489e4ff5fa5fb` | FULL-I | Remaining caller/runtime checks per criterion |
 | `ui/OperationHistoryPresentation.kt` | `74575377562d9d404b061916e2fcddb8313d927b` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
-| `ui/OrganizerMotion.kt` | `d38c982b4753523e7238dc25ea321c42cb7e6ff7` | TARGETED-K | Targeted press/semantics owner excerpt; not complete source read |
+| `ui/OrganizerMotion.kt` | `d38c982b4753523e7238dc25ea321c42cb7e6ff7` | FULL-V | Prior turn completed exact source reads; V records durable checkpoint, not independent dynamic verification |
 | `ui/OrganizerTheme.kt` | `0f511a23159acc6443592f66ac2d85f8271cea33` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `ui/OrganizerViewModel.kt` | `25b50c571f3de3d9e4b2b78ba9af0e6cc743ef7c` | TARGETED-H | Complete semantic review outside recorded slices |
 | `ui/OriginalPhoto.kt` | `1cc04346c407851514b636d3cef47337bb03fbd2` | FULL-H | Remaining caller/runtime checks per criterion |
 | `ui/PairOrderGeometry.kt` | `07403c62f07037260828e6ee3a4fdfbf5a314b21` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/PairReorder.kt` | `0c7fe5a8f95c0bfe932d4528b429cb10ae457e1f` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/PhotoGestures.kt` | `cd38b673988d7f3d90a1bd9024bfee211e1b2046` | FULL-N | Complete text read at N; gesture arbitration and normalized focal transform, runtime evidence pending |
-| `ui/PhotoInfoSheet.kt` | `d7c3516d28c822496ff2acb7da842c1275ad8533` | TARGETED-H | Complete semantic review outside recorded slices |
+| `ui/PhotoInfoSheet.kt` | `d7c3516d28c822496ff2acb7da842c1275ad8533` | FULL-V | Prior turn completed exact source reads; V records durable checkpoint, not independent dynamic verification |
 | `ui/PhotoWidgets.kt` | `1810db371f5f8d8c714c0b9900eba8e9b3839e33` | TARGETED-H | Complete semantic review outside recorded slices |
 | `ui/PreviewPresentation.kt` | `d8968b32f3a5ddf4c4d9e4ee53adcda9170a4537` | FULL-H | Remaining caller/runtime checks per criterion |
 | `ui/RepairActivityConsent.kt` | `0e8e18202fed5977cff56c9451c9f5a99a63a5de` | FULL-J | Complete text read at J; semantic scope recorded below |
@@ -1016,3 +1016,10 @@ Build protobuf-java 3.25.5 and app protobuf-javalite 4.27.5 are patched for [GHS
 - GalleryPhotoPreview/SortPresentation/ReviewRangeSelection: exact captured/current identity and bounded pager/zoom, stale selection refusal, truthful scope counts/waiting, range rebasing/eligible intersection, scroll vs hold ownership and cancellation. Prior native tests and approved visual results corroborate covered behavior.
 
 No new justified product correction in these full-read owners. RepairConsentCoordinator also re-examined selected source slices, output was truncated and not counted as complete; remaining full review stays open. 82/103 full, 16 partial/referenced, 5 prior-only, 21 not complete. Source-owner status does not mean every dynamic state or standard passes. Current matrix 122 unique rows, 5 PASS/102 PARTIAL/11 NE/4 NA. Keep A1 alone complete; phase 3, A2 first unfinished. Existing audit directives PENDING, signed release unchanged. No additional CI dispatch, no product or test changes, no user intervention.
+
+
+## 2026-12-29 — checkpoint V / reconcile preceding complete reads
+
+Phase 3/4, 1/5 audit milestones. Checkpoint V: record nine completed owner reads from preceding session, 91/103 complete, 7 targeted/referenced and 5 prior-only. Exact #301 remains 9/9 required CI PASS, 218 JVM /74 regular native, 329 capture inventory. No new product change or runtime claim. T-PF-01 and U-SEC-03 remain open, 122 criterion counts unchanged. Continue 12 remaining owners and material evidence; no user setup/action.
+
+Recorded preceding turn's completed full source review: `data/MediaCatalog.kt`, `data/ComparisonAnalysis.kt`, `data/MediaBatchService.kt`, `data/PreviewDecoders.kt`, `data/RepairEvidenceReader.kt`, `ui/OrganizerMotion.kt`, `ui/AlbumPreviewScreen.kt`, `data/MediaOperations.kt`, `ui/PhotoInfoSheet.kt`. Catalog, comparison and batch lifecycle preserve exact identity, bounded work, access and provider verification; decode/evidence readers separate read-only media from authority; MediaOperations independently checked full 522 lines, durable before-update journal, exact re-read/hash/name collision, matched success and conservative recovery; AlbumPreview and PhotoInfoSheet preserve exact route identity, local-only correction and explicit read-only external chooser grant, release player on inactive lifecycle; OrganizerMotion passive touch/state-layer, accessible foundation click, bounded native splash handoff and reduced motion. DuplicateKeepPlanDialog preceding excerpt ends before full file, not promoted. This checkpoint records review already performed, not a new independent test. No new code/CI/release. Remaining material uncertainty persists.

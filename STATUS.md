@@ -1,5 +1,9 @@
 # Project status
 
+## 2026-12-29 — A2 checkpoint V / durable owner review reconciliation
+
+Phase 3/4, 1/5 audit milestones. Checkpoint V: record nine completed owner reads from preceding session, 91/103 complete, 7 targeted/referenced and 5 prior-only. Exact #301 remains 9/9 required CI PASS, 218 JVM /74 regular native, 329 capture inventory. No new product change or runtime claim. T-PF-01 and U-SEC-03 remain open, 122 criterion counts unchanged. Continue 12 remaining owners and material evidence; no user setup/action.
+
 ## 2026-12-29 — A2 checkpoint U / expanded owner and performance/advisory assessment
 
 Phase 3/4 — independent post-CI deep audit, 1/5 audit milestones complete. Checkpoint U: 18 additional exact current Kotlin owner texts fully reviewed; 82 full/16 partial/5 prior-only of 103. QA-07 criterion PASS (actual #301 integrated and fail-closed gate evidence), SE-17 PARTIAL (documented actual triage, reporting policy unverified); 122 criteria: 5 PASS/102 PARTIAL/11 NE/4 NA, no blanket sign-off. T-PF-01 historical A05 fixture comparison expanded: six earlier runs with exact same test blob and actual PASS marker show scan median 4–29ms, verified move 75–303ms; #301 131/951ms remains outlier. Same emulator binary; build and full native stage slower also; no causal regression proven. U-SEC-03 build-tool advisory exposure recorded: AGP graph Guava 33.4.0-jre, Commons Lang 3.16.0, jose4j 0.9.5, JDOM 2.0.6 match affected ranges; not in resolved app release graph at those versions, no exploitability or automatic classpath upgrade claimed. Remaining source owners, applicable advisory/secret/privacy/compatibility/accessibility assessment, causal performance evidence, A2/A3/A4/A5 closure and final sign-off remain open. No product/test/workflow/version/APK/release changes or CI dispatch. No user action.
