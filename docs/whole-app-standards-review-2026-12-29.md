@@ -391,10 +391,10 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `core/MediaSafety.kt` | `a47c046b55a8f1b39f777865fe7ca5cd503543a2` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `core/MoveStopPresentation.kt` | `1f87a35109f2b1a60bd47c578cef347d2e052e2b` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `core/PhotoDecodeGeometry.kt` | `52a7731598e3e342004fc7eff8f152605497b8e9` | FULL-H | Remaining caller/runtime checks per criterion |
-| `core/PhotoDifference.kt` | `d2f9534f65b44d37cf3e8761b679c13b21ce01cd` | H1-ONLY | Independent A2 semantic review pending |
-| `core/PhotoRegistration.kt` | `201f48fdf2b39afcc8c1a8deeb48b5c5c4b0adee` | H1-ONLY | Independent A2 semantic review pending |
+| `core/PhotoDifference.kt` | `d2f9534f65b44d37cf3e8761b679c13b21ce01cd` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
+| `core/PhotoRegistration.kt` | `201f48fdf2b39afcc8c1a8deeb48b5c5c4b0adee` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `core/PhotoSimilarity.kt` | `dc4f490700d056d4b58da288600783dd50c07359` | FULL-I | Remaining caller/runtime checks per criterion |
-| `core/RepairBurstBatch.kt` | `fcf35a078bbe045a3d83acd0138d496a9474b630` | H1-ONLY | Independent A2 semantic review pending |
+| `core/RepairBurstBatch.kt` | `fcf35a078bbe045a3d83acd0138d496a9474b630` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `core/RepairExecutionPolicy.kt` | `767ee5f3491195636dd46b274c71c6515ab24004` | FULL-K | Complete text read at K; direct evidence and remaining runtime scope below |
 | `core/RepairInventoryIdentity.kt` | `8e3957e8676dfb7c5da9bcd783ed578c838b2f02` | FULL-K | Complete text read at K; direct evidence and remaining runtime scope below |
 | `core/RepairMutationPolicy.kt` | `5e7e7f7f677523cabb7a195f96be78569a7e6dfa` | FULL-K | Complete text read at K; direct evidence and remaining runtime scope below |
@@ -416,14 +416,14 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `data/DateRepairReader.kt` | `2b42557195e5273bb6a8f0ddb5cbf5b25d260202` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `data/DecisionJournal.kt` | `90c6cdbb9990c4c4ae984e009ff812386c5cb8fb` | FULL-H | Remaining caller/runtime checks per criterion |
 | `data/DuplicateDateEvidence.kt` | `9a7c195e7389319d3dcae528fabe68a3b994b15c` | FULL-I | Remaining caller/runtime checks per criterion |
-| `data/DuplicateFolders.kt` | `0c4d20e3347fb09ea9fa616ab355ca44e870ebd0` | H1-ONLY | Independent A2 semantic review pending |
-| `data/Entities.kt` | `dbd717f95436cd21223f199acbdf4e3abb8d02d3` | H1-ONLY | Independent A2 semantic review pending |
+| `data/DuplicateFolders.kt` | `0c4d20e3347fb09ea9fa616ab355ca44e870ebd0` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
+| `data/Entities.kt` | `dbd717f95436cd21223f199acbdf4e3abb8d02d3` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `data/MediaBatchRuntime.kt` | `afacb82c8ce2db1783484c3e41c787cf64b50088` | FULL-H | Remaining caller/runtime checks per criterion |
 | `data/MediaBatchService.kt` | `4c9cc005baba6449861901b16761cab7b8422338` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `data/MediaCatalog.kt` | `91db64c77127bd1e741b5f6207f22f3ceeedf4ec` | TARGETED-H | Complete semantic review outside recorded slices |
 | `data/MediaOperations.kt` | `8fc3f55f15349c59024121a1e00a5cfac37e2b57` | TARGETED-H | Complete semantic review outside recorded slices |
 | `data/MediaStreamDigest.kt` | `ec3c6afa7763fe3b772f1f15b8e969ed208b37c2` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
-| `data/OperationNotification.kt` | `b6e116b1404ba3a98feaa2662a53ef7d70c62139` | H1-ONLY | Independent A2 semantic review pending |
+| `data/OperationNotification.kt` | `b6e116b1404ba3a98feaa2662a53ef7d70c62139` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `data/OrganizerConfig.kt` | `8a3015369a9aa37328ad8102f0bebed65e008759` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `data/PhotoDifferenceReader.kt` | `e7c17003de2784b77b12f7420310d8611cd48302` | FULL-H | Remaining caller/runtime checks per criterion |
 | `data/PreviewDecoders.kt` | `2132bc5d8481a129ad7712a27196b11b090347d7` | TARGETED-H | Complete semantic review outside recorded slices |
@@ -442,25 +442,25 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `data/RoomRecovery.kt` | `f22737275091d974badfb3b920a1a1dc9791d55a` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `data/SimilarityCache.kt` | `4718df6a6269e167927dfbf5dd46233021599746` | FULL-H | Remaining caller/runtime checks per criterion |
 | `data/SimilarityScanner.kt` | `fb602b5a57acbd417fa92211f2e65a1533a3fbd1` | TARGETED-H | Complete semantic review outside recorded slices |
-| `data/StorageAccounting.kt` | `aba9eef602fe7e89f98535d83a43acbf3a2e0ce3` | H1-ONLY | Independent A2 semantic review pending |
-| `data/StorageUsage.kt` | `8ae211772b5894d0d63798043681c581e18d90ea` | H1-ONLY | Independent A2 semantic review pending |
+| `data/StorageAccounting.kt` | `aba9eef602fe7e89f98535d83a43acbf3a2e0ce3` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
+| `data/StorageUsage.kt` | `8ae211772b5894d0d63798043681c581e18d90ea` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `data/XmpDateHints.kt` | `a2f858cea61e7276560d07580e4e7b1a467dbdfc` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/AlbumPreviewScreen.kt` | `2f6b0444edb0cfdd1d47827659951e340bd5e030` | TARGETED-H | Complete semantic review outside recorded slices |
 | `ui/BurstUngroupDialog.kt` | `830f4dde005a33b273016888699d44cd700a02e1` | FULL-K | Complete text read at K; direct evidence and remaining runtime scope below |
-| `ui/CalendarRangeDialog.kt` | `fab3b8e17f23ba59606bcd98ae4b162b43957ea2` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/CompactControls.kt` | `3c1fde2af677da9b7297a52781b12b5aa1a1d393` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/CalendarRangeDialog.kt` | `fab3b8e17f23ba59606bcd98ae4b162b43957ea2` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
+| `ui/CompactControls.kt` | `3c1fde2af677da9b7297a52781b12b5aa1a1d393` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/ComparisonActions.kt` | `4e8d24a039f77ea15c02e058be6146bbd71be6cc` | FULL-I | Remaining caller/runtime checks per criterion |
-| `ui/ConfigTransferDialog.kt` | `3b2d983cc2aabb3d0a996dbf598421b3f6cedc1c` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/ConfigTransferDialog.kt` | `3b2d983cc2aabb3d0a996dbf598421b3f6cedc1c` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/DateRepairScreen.kt` | `169501856a57020fabda1e6f2d9bbefeadd867a6` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/DateRepairSession.kt` | `621385229be8c2e732f9579beca4da1637c89f0f` | FULL-J | Complete text read at J; semantic scope recorded below |
-| `ui/DuplicateFolderDecisionDialog.kt` | `5cee1382c4530f6e86b1bb244deaebc4f48f6ef5` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/DuplicateKeepPlanDialog.kt` | `483dd9bf0f4511b35855e6c570fff8e88a53c70e` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/DuplicateFolderDecisionDialog.kt` | `5cee1382c4530f6e86b1bb244deaebc4f48f6ef5` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
+| `ui/DuplicateKeepPlanDialog.kt` | `483dd9bf0f4511b35855e6c570fff8e88a53c70e` | TARGETED-M | First and subsequent source slices reviewed; complete text not independently confirmed |
 | `ui/FolderPicker.kt` | `0c7737fcfc8569d3e4c577e7028e0c79757ef2c8` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
-| `ui/FolderTree.kt` | `169ceff7392b7b8551dab8964ca603bed75d3a77` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/FolderTree.kt` | `169ceff7392b7b8551dab8964ca603bed75d3a77` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/GalleryCompareScreen.kt` | `dc17150c336eceba11b110ce8b27cc1226713aaf` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/GalleryPhotoPreview.kt` | `49f7d2b0c3e886add7f727884eabbc9baf83a2eb` | TARGETED-H | Complete semantic review outside recorded slices |
 | `ui/GalleryPresentation.kt` | `2773c0a32a69c09e9f6c97822c6489e4ff5fa5fb` | FULL-I | Remaining caller/runtime checks per criterion |
-| `ui/OperationHistoryPresentation.kt` | `74575377562d9d404b061916e2fcddb8313d927b` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/OperationHistoryPresentation.kt` | `74575377562d9d404b061916e2fcddb8313d927b` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/OrganizerMotion.kt` | `d38c982b4753523e7238dc25ea321c42cb7e6ff7` | TARGETED-K | Targeted press/semantics owner excerpt; not complete source read |
 | `ui/OrganizerTheme.kt` | `0f511a23159acc6443592f66ac2d85f8271cea33` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `ui/OrganizerViewModel.kt` | `25b50c571f3de3d9e4b2b78ba9af0e6cc743ef7c` | TARGETED-H | Complete semantic review outside recorded slices |
@@ -478,9 +478,9 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `ui/ReviewRangeSelection.kt` | `12f32a3ec77947cdf879543becb27c1dff735904` | TARGETED-J | Selected visible source slices read in J; complete review not claimed |
 | `ui/Screens.kt` | `77ab37ab0c803c8c657236ba1b2439e9a70981be` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/SimilaritySheet.kt` | `395ed03923a962fd731d31adffb3c5573228b4b1` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/SortAlbumJumpDialog.kt` | `6e9a2d0762e1f2c4d7fe812a63dc2916ac9862aa` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/SortAlbumJumpDialog.kt` | `6e9a2d0762e1f2c4d7fe812a63dc2916ac9862aa` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/SortPresentation.kt` | `1229d128301abe0a5d76b2a6e21836e5f7edaf21` | TARGETED-J | Selected visible source slices read in J; complete review not claimed |
-| `ui/SourceAlbumSheet.kt` | `d8dbd6da26cc4444ad3fdc34809c75a09e128976` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/SourceAlbumSheet.kt` | `d8dbd6da26cc4444ad3fdc34809c75a09e128976` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/StorageUsageHeader.kt` | `df4a032063dcf1770817fc70498e0c341d525b92` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/WorkflowPresentation.kt` | `c829de59ad46c221d1357117235af0c0e5228974` | FULL-I | Remaining caller/runtime checks per criterion |
 
@@ -788,3 +788,32 @@ Pre-dispatch live readback: main exact candidate; previous ci-emulator `893c098f
 | [repair-acceptance / targeted-jvm](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52553946008/job/162603266891) | completed | skipped |
 
 Actual integrated build, Gradle tests, native/runtime/visual, and resolved dependency output are pending until their logs are available. The intentionally skipped targeted-jvm job is not required in the integrated trigger. Preserve exact candidate; this checkpoint is documentation-only, no extra CI dispatch. Remaining 122-ID assessment and post-CI deep review mandatory; do not close criteria on launch alone. No media or release action for the user.
+
+
+## 2026-12-29 — checkpoint M / independent owner review during #300
+
+Phase 2/4, 1/5 milestones. A2 checkpoint M: 16 additional complete Kotlin owner texts and one targeted owner review; TARGETED-H=11, A2-REFERENCED=17, FULL-I=9, FULL-H=10, FULL-M=16, FULL-K=12, FULL-J=16, H1-ONLY=6, TARGETED-J=4, TARGETED-M=1, TARGETED-K=1. CI #300 exact bce42b3: 1/9 required jobs successful, 0 failed, 8 in progress at readback. No new justified product correction in reviewed scope; all three correction groups remain validation pending. Matrix unchanged PASS=4/PARTIAL=102/NE=12/NA=4. No new product code/test/CI dispatch/release. Continue remaining independent owner and workflow coverage, actual runtime/visual/advisory/performance evidence. No user action.
+
+- StorageAccounting/StorageUsage: disjoint screenshot/image/video classification, inclusive photo summary, saturating byte totals, reconciled primary-volume disk segments only when indexed bytes fit, unknown-size counters, cancellation-aware off-main aggregation; debug disk logs aggregate only. FolderTree: ancestors accumulated once per accessible photo, bounded visual indentation, stable newest/direct cover choice; no new filesystem authority.
+- DuplicateFolders: exact atoms reject overlap/incomplete membership; plans retain one copy per canonical set, ranked folders resolve once per set; two-folder projection checks other usable copies; hash candidates open actual original descriptors, bounded buffer, cache key ties provider generation and descriptor inode/stat including ns, full hash before decision, late changes invalidate whole atom. Pair projection may intentionally keep neither only under separate acknowledged UI and later Android confirmation; not a claim every decision preserves a copy. Pair enumeration can grow quadratically across folders for a single atom; representative workload evidence still required rather than speculative rewrite.
+- DuplicateFolderDecisionDialog: explicit four choices, acknowledgment when keeping neither, current pending/review identity and outside-copy protection, local decision save distinct from media trash. DuplicateKeepPlanDialog targeted first and later slices: per-copy/priority controls, keep-at-least-one, exact pending/review snapshots, explicit impact and separate review confirmation. No complete source claim for latter because earlier output was truncated.
+- PhotoDifference/PhotoRegistration: bounded raster dimensions, conservative global translation/rotation/crop, rejection of ambiguity and insufficient texture/support; output masks in original coordinates, no local warp/inpainting or write authority. Heatmap verified alignment distinct from strict visual copy. Cancellation checks throughout major loops; representative accuracy, resource/timing on diverse real-world synthetic fixtures still pending, not guaranteed by static bounds.
+- RepairBurstBatch: immutable reviewed same-directory Samsung sequence, bounded selected/tracked peers, distinct physical identities, collision-safe exact target, only contiguous verified prefix may extend expected state. No inferred permission or replay.
+- CalendarRangeDialog/CompactControls/SortAlbumJumpDialog/SourceAlbumSheet: bounded date choices, explicit apply/cancel, native menu/selection semantics, cursor-only browse with latest membership/ready checks, local SAF folder matches exact eligible volume/path without persistent grants, distinct unavailable/empty/error states. Calendar 42dp nominal cells remain actual hit geometry question, not proven defect or PASS; large-text, keyboard, screen reader and adaptive coverage remain open. No new UX proposal.
+- Entities: stable Room identities, queue evidence, local review/progress and journal receipts separate from authorization; no schema change. OperationHistoryPresentation: matches journal by item identity, unknown or incomplete results not promoted; verified needs corresponding terminal journal. ConfigTransferDialog: one-shot picker, main-owned draft, bounded input/strict UTF8, explicit review and additive import callback fence; appearance persistence distinguished, partial export warning, 50-entry preview disclosure. OperationNotification: per-attempt immutable explicit private receiver, one-shot cancel token, delayed/throttled progress, channel user controls and private visibility; cancellation retires state, does not imply durable process survival. No additional substantiated correction. Runtime privacy, latency, notification semantics and failure evidence remain pending.
+
+#300 job readback (current exact candidate, not final):
+
+| Job | Status | Conclusion |
+|---|---|---|
+| [Kotlin/Android validation (motion)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52553946008/job/162603264529) | in_progress | pending |
+| [Kotlin/Android validation (viewport / large-text)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52553946008/job/162603264755) | in_progress | pending |
+| [repair-acceptance / characterize (burst-batch)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52553946008/job/162603265001) | in_progress | pending |
+| [Kotlin/Android validation (connected-extra)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52553946008/job/162603265022) | in_progress | pending |
+| [Kotlin/Android validation (recovery)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52553946008/job/162603265030) | in_progress | pending |
+| [Kotlin/Android validation (viewport / standard)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52553946008/job/162603265092) | in_progress | pending |
+| [Kotlin/Android validation (connected)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52553946008/job/162603265277) | in_progress | pending |
+| [repair-acceptance / characterize (reindex-recovery-restart)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52553946008/job/162603265695) | completed | success |
+| [repair-acceptance / characterize (date-batch)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52553946008/job/162603265773) | in_progress | pending |
+
+No new tests run outside the hosted run this checkpoint; actual CI completion not inferred. No duplicate CI or signed release. Remaining H1-only files and prior targeted/A2-referenced owner scopes explicitly open.

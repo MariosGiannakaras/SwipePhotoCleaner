@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-29 — A2 checkpoint M / comparison, storage and configuration source review
+
+Phase 2/4, 1/5 milestones. A2 checkpoint M: 16 additional complete Kotlin owner texts and one targeted owner review; TARGETED-H=11, A2-REFERENCED=17, FULL-I=9, FULL-H=10, FULL-M=16, FULL-K=12, FULL-J=16, H1-ONLY=6, TARGETED-J=4, TARGETED-M=1, TARGETED-K=1. CI #300 exact bce42b3: 1/9 required jobs successful, 0 failed, 8 in progress at readback. No new justified product correction in reviewed scope; all three correction groups remain validation pending. Matrix unchanged PASS=4/PARTIAL=102/NE=12/NA=4. No new product code/test/CI dispatch/release. Continue remaining independent owner and workflow coverage, actual runtime/visual/advisory/performance evidence. No user action.
+
 ## 2026-12-29 — A2 checkpoint L / integrated hosted validation #300 active
 
 Phase 2/4 — hosted integrated Android validation and actual visual evidence collection, active. 1/5 audit milestones complete. #300 run 52553946008 exact candidate bce42b3c5b4a67e873c7a4c70910a37bd52b1450, in_progress, 9 of 9 required jobs in progress at readback. A2 independent criterion/owner assessment remains OPEN; all known approved product corrections committed, A3/A4/A5 not closed. New K-CI-01 read-only dependency report included. User requires autonomous tools/GitHub execution, no user setup; local emulator absence is no longer a reason to postpone hosted testing. No new test PASS or release gate changes. Do not redispatch while active; continue available source/evidence work. Fetch actual jobs/results/logs by run ID; diagnose any failure before changes or retry. G-SEC-01, G-UX-01 and G-UX-02 remain validation pending. Signed v0.1.26 unchanged.
