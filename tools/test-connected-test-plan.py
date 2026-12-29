@@ -160,6 +160,14 @@ case "$*" in
   *"logcat -v brief -s"*)
     echo "I/SPC_SIMILARITY: gallery_correction_saved"
     echo "I/SPC_M07_GESTURE: held first move"
+    echo "I/SPC_AUDIT_A11Y: D26_SPC09_SWITCH observed"
+    echo "I/SPC_AUDIT_A11Y: D26_SPC10_CALENDAR observed"
+    if [[ "${FAKE_A11Y_TRACE:-valid}" != missing ]]; then
+        echo "I/SPC_AUDIT_A11Y: AUDIT_PAIR_FOCUS observed"
+    fi
+    if [[ "${FAKE_A11Y_TRACE:-valid}" == duplicate ]]; then
+        echo "I/SPC_AUDIT_A11Y: D26_SPC10_CALENDAR observed"
+    fi
     echo "I/SPC_BATCH_NOTIFICATION: terminal status=completed checked=20 verified=20 total=20"
     echo "E/NotificationService: Package enqueue rate; Shedding com.marios.swipephotocleaner"
     case "${FAKE_REPAIR_TRACE:-valid}" in
@@ -211,6 +219,8 @@ exec "$FAKE_PYTHON" "$@"
                 ("connected", 0, 0, "valid"),
                 ("connected", 0, 0, "missing-repair-trace"),
                 ("connected", 0, 0, "wrong-repair-inventory"),
+                ("connected", 0, 0, "missing-a11y-trace"),
+                ("connected", 0, 0, "duplicate-a11y-trace"),
                 ("connected-extra", 0, 0, "valid"),
                 ("connected", 0, 0, "crash"),
                 ("connected-extra", 0, 0, "missing"),
@@ -252,7 +262,9 @@ exec "$FAKE_PYTHON" "$@"
                                  FAKE_REPORT=str(report), FAKE_RESULT=str(exit_code),
                                  FAKE_WATCHER_RESULT=str(watcher_result), RUNNER_TEMP=str(root),
                                  FAKE_REPAIR_TRACE={"missing-repair-trace": "missing",
-                                                    "wrong-repair-inventory": "wrong-inventory"}.get(report_mode, "valid")))
+                                                    "wrong-repair-inventory": "wrong-inventory"}.get(report_mode, "valid"),
+                                 FAKE_A11Y_TRACE={"missing-a11y-trace": "missing",
+                                                  "duplicate-a11y-trace": "duplicate"}.get(report_mode, "valid")))
                     self.assertEqual(result.returncode, connected_result or watcher_result, result.stdout + result.stderr)
                     if exit_code == 0:
                         if report_mode == "valid":
@@ -262,6 +274,8 @@ exec "$FAKE_PYTHON" "$@"
                                 self.assertIn("D24_OWNED_EVIDENCE_VERIFIED mode=both", result.stdout)
                         elif report_mode in ("missing-repair-trace", "wrong-repair-inventory"):
                             self.assertIn("D24_OWNED_EVIDENCE_REFUSED", result.stdout + result.stderr)
+                        elif report_mode in ("missing-a11y-trace", "duplicate-a11y-trace"):
+                            self.assertIn("AUDIT_ACCESSIBILITY_EVIDENCE_REFUSED", result.stdout)
                         elif report_mode == "crash":
                             self.assertIn("android-test.testRunFailed", result.stdout)
                         elif report_mode == "missing":
@@ -286,6 +300,13 @@ exec "$FAKE_PYTHON" "$@"
                     self.assertIn("terminal status=completed", notification)
                     self.assertIn("Shedding com.marios.swipephotocleaner", notification)
                     self.assertNotIn("vendor noise", notification)
+                    accessibility = result.stdout.split("AUDIT_ACCESSIBILITY_TRACE_BEGIN", 1)[1].split(
+                        "AUDIT_ACCESSIBILITY_TRACE_END", 1)[0]
+                    self.assertIn("D26_SPC09_SWITCH", accessibility)
+                    self.assertIn("D26_SPC10_CALENDAR", accessibility)
+                    self.assertNotIn("vendor noise", accessibility)
+                    self.assertEqual("AUDIT_ACCESSIBILITY_EVIDENCE_CAPTURED" in result.stdout,
+                                     lane == "connected" and exit_code == 0 and report_mode == "valid")
                     for marker in ("M07_ANDROID_CRASH_BUFFER_BEGIN", "synthetic crash buffer",
                                    "synthetic exit info", "am_crash com.marios.swipephotocleaner"):
                         self.assertEqual(marker in result.stdout, connected_result != 0, marker)

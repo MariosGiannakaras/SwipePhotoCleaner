@@ -6426,9 +6426,13 @@ class MediaStoreDeviceTest {
                     ?.let { device.findObject(By.res("dateCell:$it")) }
                 val nextDay = recentDate.plusDays(1).takeIf { it.month == recentDate.month }
                     ?.let { device.findObject(By.res("dateCell:$it")) }
+                val above = recentDate.minusDays(7).takeIf { it.month == recentDate.month }
+                    ?.let { device.findObject(By.res("dateCell:$it")) }
+                val below = recentDate.plusDays(7).takeIf { it.month == recentDate.month }
+                    ?.let { device.findObject(By.res("dateCell:$it")) }
                 val density = context.resources.displayMetrics.density
                 assertTrue(dateBounds.width() > 0 && dateBounds.height() > 0)
-                println("D26_SPC10_CALENDAR viewport=${device.displayWidth}x${device.displayHeight} density=$density cell=$dateBounds previous=${neighbor?.visibleBounds} next=${nextDay?.visibleBounds}")
+                Log.i("SPC_AUDIT_A11Y", "D26_SPC10_CALENDAR viewport=${device.displayWidth}x${device.displayHeight} density=$density cell=$dateBounds previous=${neighbor?.visibleBounds} next=${nextDay?.visibleBounds} above=${above?.visibleBounds} below=${below?.visibleBounds}")
                 dateAction("dateCell:$recentDate")
                 val earlier = recentDate.minusDays(1).takeIf { it.month == recentDate.month }
                 val from = earlier ?: recentDate

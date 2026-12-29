@@ -1,12 +1,14 @@
 package com.marios.swipephotocleaner.ui
 
 import android.view.View
+import android.util.Log
 import android.view.WindowInsets
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
@@ -99,9 +101,24 @@ class PairEditorDeviceTest {
         }
         val after = leftSource.fetchSemanticsNode().config
             .getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ToggleableState)
-        println("D26_SPC09_SWITCH labelTouched=${labelIndex != null} associated=$associated role=${switchNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Role)} labelWithinSwitch=${label?.boundsInRoot?.center?.let { switchNode.boundsInRoot.contains(it) }} before=$before after=$after bounds=${switchNode.boundsInRoot}")
+        Log.i("SPC_AUDIT_A11Y", "D26_SPC09_SWITCH labelTouched=${labelIndex != null} associated=$associated role=${switchNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Role)} labelWithinSwitch=${label?.boundsInRoot?.center?.let { switchNode.boundsInRoot.contains(it) }} before=$before after=$after bounds=${switchNode.boundsInRoot}")
         if (after != androidx.compose.ui.state.ToggleableState.On) leftSource.performClick()
         leftSource.assertIsOn()
+
+        // Actual keyboard traversal, independent of the switch-label observation.
+        // Do not save or change the editor draft while verifying input focus.
+        leftName.performScrollTo().performClick()
+        leftName.assertIsFocused().assertIsDisplayed()
+        val nameBounds = leftName.fetchSemanticsNode().boundsInRoot
+        leftName.performKeyInput { pressKey(Key.Tab) }
+        leftPath.assertIsFocused().assertIsDisplayed()
+        val pathBounds = leftPath.fetchSemanticsNode().boundsInRoot
+        leftPath.performKeyInput {
+            withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) }
+        }
+        leftName.assertIsFocused().assertIsDisplayed()
+        Log.i("SPC_AUDIT_A11Y", "AUDIT_PAIR_FOCUS forward=leftName:leftPath reverse=leftPath:leftName name=$nameBounds path=$pathBounds")
+        compose.runOnIdle { assertEquals(0, saves); assertEquals(0, exits) }
 
         compose.runOnIdle { ready.value = false }
         compose.onNodeWithText("Loading saved decisions…").assertExists()

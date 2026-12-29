@@ -5,7 +5,7 @@ set -euo pipefail
 lane="${1:?Connected lane required}"
 classes="$(python3 tools/connected_test_plan.py "$lane")"
 trace="$(mktemp)"
-adb logcat -v brief -s SPC_M07_GESTURE:I SPC_A05_PERF:I SPC_DATE_REPAIR_FIXTURE:I SPC_D24_PROBE:I SPC_SIMILARITY:I SPC_CONSENT_STATE:I SPC_BATCH_NOTIFICATION:I NotificationService:W ActivityManager:I ActivityTaskManager:I lmkd:I lowmemorykiller:I AndroidRuntime:E libc:F DEBUG:E > "$trace" 2>&1 &
+adb logcat -v brief -s SPC_M07_GESTURE:I SPC_A05_PERF:I SPC_DATE_REPAIR_FIXTURE:I SPC_D24_PROBE:I SPC_SIMILARITY:I SPC_CONSENT_STATE:I SPC_BATCH_NOTIFICATION:I SPC_AUDIT_A11Y:I NotificationService:W ActivityManager:I ActivityTaskManager:I lmkd:I lowmemorykiller:I AndroidRuntime:E libc:F DEBUG:E > "$trace" 2>&1 &
 log_pid=$!
 motion_pid=""
 motion_dir=""
@@ -43,6 +43,9 @@ cleanup() {
     echo "M07_BATCH_NOTIFICATION_TRACE_BEGIN"
     grep -E 'SPC_BATCH_NOTIFICATION|NotificationService.*com[.]marios[.]swipephotocleaner' "$trace" | tail -n 40 || true
     echo "M07_BATCH_NOTIFICATION_TRACE_END"
+    echo "AUDIT_ACCESSIBILITY_TRACE_BEGIN"
+    grep -E "SPC_AUDIT_A11Y.*(D26_SPC09_SWITCH|D26_SPC10_CALENDAR|AUDIT_PAIR_FOCUS) " "$trace" | tail -n 12 || true
+    echo "AUDIT_ACCESSIBILITY_TRACE_END"
     echo "A05_PERFORMANCE_HOST_TRACE_BEGIN"
     grep -F "A05_PROVIDER_PASS" "$trace" || true
     # Preserve just the synthetic metric line for the same runner's compact
@@ -96,6 +99,19 @@ fi
 # not just the successful JUnit method or a repeated separate owned lane.
 if [[ "$result" == 0 && "$lane" == connected ]]; then
     python3 tools/check-d24-owned-trace.py both "$trace" || result=$?
+fi
+# Retain exact conditional accessibility observations; presence is not a size/label verdict.
+if [[ "$result" == 0 && "$lane" == connected ]]; then
+    for marker in D26_SPC09_SWITCH D26_SPC10_CALENDAR AUDIT_PAIR_FOCUS; do
+        count="$(grep -Ec "SPC_AUDIT_A11Y.*${marker} " "$trace" || true)"
+        if [[ "$count" != 1 ]]; then
+            echo "AUDIT_ACCESSIBILITY_EVIDENCE_REFUSED marker=$marker count=$count"
+            result=1
+        fi
+    done
+    if [[ "$result" == 0 ]]; then
+        echo "AUDIT_ACCESSIBILITY_EVIDENCE_CAPTURED count=3 (interpretation separate)"
+    fi
 fi
 if [[ "$result" == 0 ]]; then
     if [[ -n "$motion_pid" ]]; then
