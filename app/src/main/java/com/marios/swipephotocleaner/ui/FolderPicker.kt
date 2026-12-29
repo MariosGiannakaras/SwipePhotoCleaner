@@ -214,11 +214,13 @@ fun FolderPicker(
                             if (exclusions) 40.dp else 48.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(if (!exclusions || row.depth > 0 && query.isBlank())
-                                folderDisplayName(path, aliases) else if (FolderRules.directoryKey(path) in aliases) folderDisplayName(path, aliases) else path,
-                                style = MaterialTheme.typography.bodyMedium)
-                            if (!exclusions || row.depth > 0 || FolderRules.directoryKey(path) in aliases) Text(path,
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val hasAlias = FolderRules.directoryKey(path) in aliases
+                            val primaryLabel = if (!exclusions || row.depth > 0 && query.isBlank() || hasAlias)
+                                folderDisplayName(path, aliases) else path
+                            Text(primaryLabel, style = MaterialTheme.typography.bodyMedium)
+                            if ((!exclusions || row.depth > 0 || hasAlias) && primaryLabel != path)
+                                Text(path, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.Center) {
                                 if (!exclusions && path in recent) Text("Recent", style = MaterialTheme.typography.labelSmall,

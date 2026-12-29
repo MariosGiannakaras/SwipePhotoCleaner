@@ -3602,11 +3602,14 @@ class MediaStoreDeviceTest {
                     while (SystemClock.uptimeMillis() < deadline) {
                         val observed = freshNativeNodes(setOf(tag))[tag]
                         val state = observed?.stateDescription
-                        stable = if (state == expected) stable + 1 else 0
+                        // The searched, unaliased row must retain one exact
+                        // canonical path in its merged accessible text, not two.
+                        val pathCount = observed?.text?.let { Regex(Regex.escape(path)).findAll(it).count() }
+                        stable = if (state == expected && pathCount == 1) stable + 1 else 0
                         if (stable >= 2) return
                         SystemClock.sleep(150)
                     }
-                    error("Missing state $expected for $path: " + foregroundSnapshot(device))
+                    error("Missing state $expected or unique canonical path for $path: " + foregroundSnapshot(device))
                 }
                 pickerState(root, "Included")
                 findVisibleListNode(device, "folderPickerList", By.res("folderPickerPath:$root"), "Exclude root").click()
