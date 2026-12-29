@@ -17,13 +17,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
       - name: Verify diagnostic scope and parser contracts
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^^)" = '80f87ed7e712453f72e7982ae91e42dbd4985309'
-          git diff --exit-code HEAD^^ HEAD -- app m06fixture settings.gradle.kts gradle.properties .github/workflows/build-apk.yml .github/workflows/screenshots.yml .github/workflows/repair-probe.yml
+          test "$(git rev-parse HEAD^^^)" = '80f87ed7e712453f72e7982ae91e42dbd4985309'
+          git diff --exit-code HEAD^^^ HEAD -- app m06fixture settings.gradle.kts gradle.properties .github/workflows/build-apk.yml .github/workflows/screenshots.yml .github/workflows/repair-probe.yml
           test "$(git hash-object tools/audit-resolved-inventory.json)" = '410e9bce992664e179fd17a7ea6b1c73f6c360f5'
           test "$(git hash-object tools/audit-resolved-advisories.py)" = '857fa628e6f44eab99a97c4e53d7225ed2457b7e'
           python3 tools/audit-resolved-advisories.py --self-test
@@ -58,10 +58,16 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/spc-visual-env"
           "$RUNNER_TEMP/spc-visual-env/bin/python" -m pip install --disable-pip-version-check Pillow==12.1.1
           echo "$RUNNER_TEMP/spc-visual-env/bin" >> "$GITHUB_PATH"
-      - name: Full existing host compile lint manifest and JVM preflight
-        run: python3 tools/preflight-ci.py --full
-      - name: Verify release compilation and lint without packaging or signing
-        run: gradle :app:prepareReleaseSimilarityModel :app:compileReleaseKotlin :app:lintRelease --no-daemon --stacktrace
+      # Collect independent compiler/manifest evidence before the JVM-only
+      # native runtime dependency can block it (observed Maven 429 in 52622369007).
+      - name: Compile production variants and verify merged manifest before JVM runtime
+        id: production
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/prepare-protobuf.sh
+          gradle :app:prepareDebugSimilarityModel :app:prepareReleaseSimilarityModel :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileReleaseKotlin :app:processReleaseManifestForPackage --no-daemon --stacktrace
+          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 27 --version 0.1.26 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
       - name: Record actual merged release component inventory
         shell: bash
         run: |
@@ -87,3 +93,8 @@ jobs:
               raise ValueError('missing component inventory')
           print('AUDIT_RELEASE_COMPONENTS_COMPLETE count=' + str(len(rows)))
           PYCOMPONENTS
+      - name: Full existing host compile lint manifest and JVM preflight
+        run: python3 tools/preflight-ci.py --full
+      - name: Verify release lint without packaging or signing
+        if: ${{ !cancelled() && steps.production.outcome == 'success' }}
+        run: gradle :app:lintRelease --no-daemon --stacktrace
