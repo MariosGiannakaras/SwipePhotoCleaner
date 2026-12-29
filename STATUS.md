@@ -1,5 +1,9 @@
 # Project status
 
+## 2026-12-29 — A2 checkpoint AF / public advisory lookup dispatched
+
+Phase 3/4, 1/5 audit milestones. Checkpoint AF: exact public Maven advisory lookup 52616790301 on ci-audit-advisory, SHA 0f818d633271c01847b68282392330d4119de39c, actual status completed, conclusion success. 260 distinct resolved version coordinates, one host-only job; no build/emulator/signing. T-PF-01 closed from actual matched 8/8 evidence. Matrix 52 PASS/63 PARTIAL/2 NE/5 NA; U-SEC-03 and actual database results, remaining API/accessibility/resource evidence and final sign-off remain open. No product change, no integrated rerun or release. No user action.
+
 ## 2026-12-29 — A2 checkpoint AE / matched performance investigation closed
 
 Phase 3/4, 1/5 audit milestones. Checkpoint AE: isolated matched A05 run 52613612991 exact diagnostic b96488d completed SUCCESS, all 8/8 actual exact instrumentation/owned Date/Burst traces and equal fixture checks PASS. Baseline/candidate medians scan 3.5/4ms, verified move 55.5/51ms, preview 32.5/32ms, hash 6/6.5ms. T-PF-01 investigated and CLOSED as no material regression reproduced in this bounded 49-row comparison; not general performance certification. #301 9/9 required CI, 218 JVM/74 regular native, 329 captures and 103/103 Kotlin/18 XML review unchanged. Matrix 52 PASS/63 PARTIAL/2 NE/5 NA; broader performance/compatibility/accessibility gaps and U-SEC-03 remain open. No product change, no integrated rerun or release. Read-only OSV draft 0f818d6 ready for deliberate host-only query, actual lookup not yet run. No user action.
