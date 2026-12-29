@@ -380,7 +380,7 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 
 | Owner (under app/src/main/java/com/marios/swipephotocleaner/) | Exact candidate blob | Independent evidence level | Remaining |
 |---|---|---|---|
-| `MainActivity.kt` | `10dd52f6633e5bad7bcccd418652b9b4e975340a` | TARGETED-H | Complete semantic review outside recorded slices |
+| `MainActivity.kt` | `10dd52f6633e5bad7bcccd418652b9b4e975340a` | FULL-X | Complete current-source line review in X; evidence-specific runtime gaps remain separate |
 | `core/BurstNames.kt` | `b6d1e125da0aad001b1eacb049877ec7115f08b8` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `core/CaptureMetadata.kt` | `761b5f92fb26593fb8e2f280f45588184ba98e0b` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `core/ConsentBatch.kt` | `c52884f10beb7afe5557244acf8d2658ce393d47` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
@@ -463,21 +463,21 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `ui/OperationHistoryPresentation.kt` | `74575377562d9d404b061916e2fcddb8313d927b` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/OrganizerMotion.kt` | `d38c982b4753523e7238dc25ea321c42cb7e6ff7` | FULL-V | Prior turn completed exact source reads; V records durable checkpoint, not independent dynamic verification |
 | `ui/OrganizerTheme.kt` | `0f511a23159acc6443592f66ac2d85f8271cea33` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
-| `ui/OrganizerViewModel.kt` | `25b50c571f3de3d9e4b2b78ba9af0e6cc743ef7c` | TARGETED-H | Complete semantic review outside recorded slices |
+| `ui/OrganizerViewModel.kt` | `25b50c571f3de3d9e4b2b78ba9af0e6cc743ef7c` | FULL-X | Complete current-source line review in X; evidence-specific runtime gaps remain separate |
 | `ui/OriginalPhoto.kt` | `1cc04346c407851514b636d3cef47337bb03fbd2` | FULL-H | Remaining caller/runtime checks per criterion |
 | `ui/PairOrderGeometry.kt` | `07403c62f07037260828e6ee3a4fdfbf5a314b21` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/PairReorder.kt` | `0c7fe5a8f95c0bfe932d4528b429cb10ae457e1f` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/PhotoGestures.kt` | `cd38b673988d7f3d90a1bd9024bfee211e1b2046` | FULL-N | Complete text read at N; gesture arbitration and normalized focal transform, runtime evidence pending |
 | `ui/PhotoInfoSheet.kt` | `d7c3516d28c822496ff2acb7da842c1275ad8533` | FULL-V | Prior turn completed exact source reads; V records durable checkpoint, not independent dynamic verification |
-| `ui/PhotoWidgets.kt` | `1810db371f5f8d8c714c0b9900eba8e9b3839e33` | TARGETED-H | Complete semantic review outside recorded slices |
+| `ui/PhotoWidgets.kt` | `1810db371f5f8d8c714c0b9900eba8e9b3839e33` | FULL-X | Complete current-source line review in X; evidence-specific runtime gaps remain separate |
 | `ui/PreviewPresentation.kt` | `d8968b32f3a5ddf4c4d9e4ee53adcda9170a4537` | FULL-H | Remaining caller/runtime checks per criterion |
 | `ui/RepairActivityConsent.kt` | `0e8e18202fed5977cff56c9451c9f5a99a63a5de` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/RepairVisitFence.kt` | `72e99f68197830e8f05636e0799f98feda824531` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/ReviewAvailability.kt` | `4d686052723ab0f256e59f65046c8923710ff7b6` | FULL-I | Remaining caller/runtime checks per criterion |
 | `ui/ReviewFilter.kt` | `c0eca89c350dd2831c72be1681ff9ec37c49718b` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/ReviewRangeSelection.kt` | `12f32a3ec77947cdf879543becb27c1dff735904` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
-| `ui/Screens.kt` | `77ab37ab0c803c8c657236ba1b2439e9a70981be` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/SimilaritySheet.kt` | `395ed03923a962fd731d31adffb3c5573228b4b1` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/Screens.kt` | `77ab37ab0c803c8c657236ba1b2439e9a70981be` | FULL-X | Complete current-source line review in X; evidence-specific runtime gaps remain separate |
+| `ui/SimilaritySheet.kt` | `395ed03923a962fd731d31adffb3c5573228b4b1` | FULL-X | Complete current-source line review in X; evidence-specific runtime gaps remain separate |
 | `ui/SortAlbumJumpDialog.kt` | `6e9a2d0762e1f2c4d7fe812a63dc2916ac9862aa` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
 | `ui/SortPresentation.kt` | `1229d128301abe0a5d76b2a6e21836e5f7edaf21` | FULL-U | Full exact current source text reviewed in U; associated runtime and criterion gaps remain separate |
 | `ui/SourceAlbumSheet.kt` | `d8dbd6da26cc4444ad3fdc34809c75a09e128976` | FULL-M | Complete text read at M; semantic review and remaining evidence below |
@@ -1037,3 +1037,16 @@ Phase 3/4, 1/5 audit milestones. Checkpoint W: seven more full owner reviews rec
 - GalleryCompareScreen: explicit start/rescan, exact access/scope/revision keys, passive catalog invalidates rather than starts, foreground and repair fences, distinct partial/failed/not run/empty and truthful stage progress. Burst selection limited to scanned eligible frames; review of full accessible group does not grant writes. DateRepairScreen: scope and unscanned-addition labels, exact current selected corrections, no approval if access/scope/zone changed, explicit bounded selection reduction, preparation cancellation, safe-stop and outcome labels, preserved draft without authorization, independent metadata evidence and read-only preview. Text labels accompany color; actual assistive-service coverage remains open. Custom green proposal colors require contrast assessment beyond opaque theme-pair tests.
 
 Five remaining complete owner reviews: MainActivity.kt, ui/OrganizerViewModel.kt, ui/PhotoWidgets.kt, ui/Screens.kt, ui/SimilaritySheet.kt. Do not equate complete file text review with exhaustive independent acceptance. No new build/test/CI dispatch or release. No user action.
+
+
+## 2026-12-29 — checkpoint X / complete independent Kotlin owner review
+
+Phase 3/4, 1/5 audit milestones. Checkpoint X: all 103/103 current Kotlin owner files have complete independent source reviews recorded, including all 2997 lines of Screens, 1679 of MainActivity, 1725 of OrganizerViewModel, 1313 of PhotoWidgets and 684 of SimilaritySheet. No additional substantiated product correction. #301 exact candidate remains 9/9 required CI PASS; T-PF-01 and U-SEC-03 remain open. Source coverage complete, not equivalence to 122 criterion acceptance; criterion and resources/compatibility/accessibility/security evidence reconciliation and bounded performance comparison next. No product/test/CI/release change or user action.
+
+- SimilaritySheet (684 lines): retained generation-bound scan/cancellation, distinct incomplete, failed, empty and not-run states, stale-result and unavailable-scope handling, frozen group/no silent widening, exact result masks, current-row checks, photo-only A/B and video-safe duplicate decisions, lazy bounded presentation. Existing native evidence remains as T.
+- MainActivity (1679 lines): bounded native splash handoff and cleanup; lifecycle permission revisions and separate photo/video/original/action grants; exact restored consent arrays and fingerprints, no automatic approval replay; debounced provider observation, Room unknown versus empty readiness; frozen route/group, explicit capped Review confirmation, exact row revalidation, explicit recovery, preview and live status. V237-01 remains a known transient system-bar observation, not an authorized redesign.
+- OrganizerViewModel (1725 lines): generation/permission/batch/provider snapshot validity and cancellation; per-media-kind failures; atomic local decision/cursor/undo with shared locks, exact original duplicate proof and outside survivor; additive config failure states; actual consent selection/fingerprints, launch only from approved callback; Activity/route/timezone/scope fences and selected repair receipt, NonCancellable restricted to cleanup/history; no replay. Existing runtime proof remains separate from static review.
+- PhotoWidgets (1313 lines): revision-keyed IO decoding and cancellation, bounded fallback semaphore, adjacent preload max three, no stale decoded frame, accepted outgoing owner and single gesture/motion arbitration, measured viewport, A/B normalized pan/zoom and keyboard/timed assistive alternatives; accessible swipe/zoom/info. Resource and service-level profiling remain distinct evidence obligations.
+- Screens (2997 lines): Home adaptive layout, distinct destination actions and accessible reorder; Pair validation, draft, explicit config-only removal; Settings special-access disclosure, exclusions and backup/history; Sort scope/cursor/load gates, frozen group and local optimistic rollback, verified Undo and no provider mutation on swipe, explicit filters and revisit, current-only preview/info; Review running receipt-only display, distinct availability/unknown/locked/archived states, exact selection and destination group, stale-row rechecks, explicit local correction/undo/remove/archive versus physical execution, counts based on verified receipt, accessible selection and bounded error dialogs. Review checks again in MainActivity/ViewModel/DAO/provider before physical execution. No new justified correction; no new tests claimed.
+
+All 103 file inventory rows now FULL with unchanged exact candidate blob IDs. Scope of this closure is source reading and assessment only. Remaining criteria require independent evidence reconciliation, especially performance signal and build-advisory exposure, accessibility/compatibility/resource gaps, and release gates. No production modification; no user action.
