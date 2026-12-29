@@ -1,6 +1,10 @@
 # SwipePhotoCleaner
 
-## 2026-12-20 — inspected-photo trash shortcut and foreign media move failure
+## Current handoff — 2026-12-29
+
+**COMPLETE — signed v0.1.26/code27 published; 12/12 milestones, Phase 4/4 PASS.** No unfinished approved implementation. The inspected-photo Trash shortcut and optional All files access for supported foreign shared-media moves are implemented and verified within the agreed app/provider scope. See [STATUS.md](STATUS.md), [AUDIT.md](AUDIT.md), [integrated CI #299](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/51026996233) and [the immutable signed release](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.26). Earlier plans and pending wording below are historical requirements/evidence, not new authorization or outstanding tasks. Preserve all applicable approved behavior and safety gates. Do not start a new cycle, redispatch CI or release without newly approved work or a substantiated regression.
+
+## 2026-12-20 — inspected-photo trash shortcut and foreign media move failure (completed; historical implementation plan)
 
 Start a new cycle from the immutable published v0.1.25/code26 (verified APK digest 4795875a3b3c781e40fdb6026fbce3120572c7c6daaf847d67b37628f59a76d0); candidate v0.1.26/code27, unchanged schema20. Earlier completed cycles are historical. The owner requests a small subtle trash-queue action in the long-press information sheet while swiping, and investigation of broader Android storage access after a foreign app-owned shared media move failed with the platform ownership-change rejection.
 

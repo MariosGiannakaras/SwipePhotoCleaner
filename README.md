@@ -29,7 +29,7 @@ SwipePhotoCleaner separates deciding what to do with media from actually changin
 - **Folder exclusions** — exclude folders and their descendants from the sorting gallery while keeping them selectable as destinations.
 - **Unified Compare** — separate scoped scans for exact photo/video duplicates, visual duplicates, similar shots and burst shots, or Run all with shared prerequisites. Distinguishes unscanned, incomplete and completed results, with cancellable stage progress and compact local decision Actions. Exact duplicates support file/folder views and folder priority; visual similarity and A/B image comparison are photo-only. Compare photos with synchronized zoom, hold-to-view B and reference cycling. No automatic deletion.
 - **Storage overview** — primary device capacity and accessible photo/video counts and sizes, including limited-access indications and an estimated screenshot subset within Photos.
-- **Refined sorting and recovery** — persistent source/time/media-type (Photos, Videos, All) filters, photo information, zoom, group review, range selection, batch progress/results and conservative interruption recovery.
+- **Refined sorting and recovery** — persistent source/time/media-type (Photos, Videos, All) filters, photo information with an inspected-photo-only Trash queue shortcut in Sort, zoom, group review, range selection, batch progress/results and conservative interruption recovery.
 - **Date Repair** — a correction-only list with expandable date evidence, selected review and verified indexed-date corrections for eligible JPEG photos without changing original bytes. Shared metadata distinguishes indexed and import dates.
 - **Burst Ungroup** — rename explicitly selected eligible burst frames while preserving original bytes, dates and unaffected peers; verify separate cards in the app.
 - **Analysis, history and navigation** — retained scoped analysis with cancellation, read-only durable Move/Trash/Date Repair/Burst operation history, safe Stop after current item for supported operations, Go to start and Browse album in the active sorting scope. Ordinary Swipe does not own similarity search.
@@ -47,7 +47,7 @@ SwipePhotoCleaner separates deciding what to do with media from actually changin
 
 ## Current release
 
-[v0.1.25 (versionCode 26)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.25) is the published signed release. Integrated validation (218 JVM, 74 regular Android tests), 328 visual captures, independent audit, actual selected Date Repair/Burst acceptance and signed in-place upgrade from v0.1.24 passed. The organizer retains schema 20, including repair history and recovery authority. See STATUS.md and AUDIT.md for evidence and limitations.
+[v0.1.26 (versionCode 27)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.26) is the published signed release. Integrated validation (218 JVM, 74 regular Android tests), 329 visual captures, independent audit, actual selected Date Repair/Burst acceptance and signed in-place upgrade from v0.1.25 passed. The organizer retains schema 20, including repair history and recovery authority. See STATUS.md and AUDIT.md for evidence and limitations.
 
 ## Download and install
 
@@ -61,7 +61,7 @@ For updates, install the newer signed APK over the existing app. Do not uninstal
 - Selected media are moved through Android MediaStore, with user/system confirmation as required; no copy-and-delete fallback is used.
 - Trash uses Android's system-managed trash and retention, not permanent deletion.
 - Name collisions preserve existing files; interrupted or failed operations remain subject to reconciliation.
-- The app works with locally indexed, accessible photos and videos. It does not request Internet permission or broad all-files access.
+- The app works offline with locally indexed, accessible photos and videos and does not request Internet permission. Optional Android All files access (`MANAGE_EXTERNAL_STORAGE`) can be explicitly granted in Settings for supported foreign app-owned shared-media moves. It does not replace scoped photo/video access, authorize unrelated file enumeration, bypass selected-only access restrictions, or remove Review, Android consent and media-identity verification. Without the optional grant, ordinary scoped access remains available. Provider support for every move is not guaranteed.
 - Physical Date Repair and Burst Ungroup in the current released implementation require Android 16+ with the provider's actual normal contributor-metadata permission, eligible primary-volume JPEG rows, original-file access, exact review, Android write consent and durable verification. The metadata permission grants no media read/write access. Unsupported or uncertain rows remain non-mutating; manual date proposals are simulated.
 
 ## Development
