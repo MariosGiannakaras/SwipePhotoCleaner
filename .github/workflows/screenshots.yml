@@ -401,3 +401,26 @@ jobs:
       - name: 'Motion launch evidence ${{ steps.motion_launch_summary.outputs.stages }}'
         if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'motion'
         run: 'true'
+      # Capture resolved dependency evidence in the same integrated batch.
+      # This read-only report runs after existing tests; no APK artifact or
+      # signing credentials. Report success is not an advisory clearance.
+      - name: Record resolved app dependency and build reports
+        if: always() && matrix.lane == 'connected' && github.ref == 'refs/heads/ci-emulator' && steps.jvm_summary.outcome == 'success'
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          report() {
+            local name="$1"; shift
+            local output="$RUNNER_TEMP/spc-dependencies-$name.txt"
+            printf 'SPC_DEPENDENCY_REPORT_BEGIN %s\n' "$name"
+            timeout --signal=TERM --kill-after=15s 120s gradle "$@" --no-daemon --console=plain | tee "$output"
+            if grep -Eq '(^|[[:space:]])FAILED([[:space:]]|$)' "$output"; then
+              echo "Unresolved dependency in $name" >&2
+              return 1
+            fi
+            printf 'SPC_DEPENDENCY_REPORT_PASS %s\n' "$name"
+          }
+          report debug :app:dependencies --configuration debugRuntimeClasspath
+          report release :app:dependencies --configuration releaseRuntimeClasspath
+          report build :app:buildEnvironment
