@@ -34,7 +34,10 @@ def parse_graph(text):
         if len(parts) == 1:
             coordinate = parts[0]
         elif len(parts) == 2:
-            coordinate = parts[1] if ':' in parts[1] else parts[0].rsplit(':', 1)[0] + ':' + parts[1]
+            left = parts[0].split(':')
+            if len(left) not in (2, 3) or any(not re.fullmatch(r'[A-Za-z0-9_.+\-]+', part) for part in left):
+                raise ValueError('unrecognized requested coordinate: ' + value)
+            coordinate = parts[1] if ':' in parts[1] else ':'.join(left[:2] + [parts[1]])
         else:
             raise ValueError('ambiguous edge: ' + value)
         if not COORD.fullmatch(coordinate):
@@ -60,7 +63,10 @@ def verify(scopes, expected):
 def self_test():
     assert parse_graph('+--- x:y:1 -> 2\n|    +--- a:b:3 (*)\n\\--- x:y:4 (c)\n') == {'x:y:2', 'a:b:3'}
     assert parse_graph('+--- a:b:1 -> c:d:2\n') == {'c:d:2'}
-    for bad in ('', '+--- a:b:1 FAILED\n', '+--- a:b:1 (n)\n', '+--- unparsed\n'):
+    # Actual run 52620853310: a Compose BOM supplies a versionless request.
+    assert parse_graph('+--- androidx.compose.ui:ui-tooling -> 1.13.0\n') == {'androidx.compose.ui:ui-tooling:1.13.0'}
+    assert parse_graph('|    +--- a:b -> c:d:2 (*)\n') == {'c:d:2'}
+    for bad in ('', '+--- a:b:1 FAILED\n', '+--- a:b:1 (n)\n', '+--- unparsed\n', '+--- invalid -> 1\n', '+--- a:b\n'):
         try:
             parse_graph(bad)
         except ValueError:

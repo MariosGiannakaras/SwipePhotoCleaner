@@ -17,13 +17,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Verify diagnostic scope and parser contracts
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '80f87ed7e712453f72e7982ae91e42dbd4985309'
-          git diff --exit-code HEAD^ HEAD -- app m06fixture settings.gradle.kts gradle.properties .github/workflows/build-apk.yml .github/workflows/screenshots.yml .github/workflows/repair-probe.yml
+          test "$(git rev-parse HEAD^^)" = '80f87ed7e712453f72e7982ae91e42dbd4985309'
+          git diff --exit-code HEAD^^ HEAD -- app m06fixture settings.gradle.kts gradle.properties .github/workflows/build-apk.yml .github/workflows/screenshots.yml .github/workflows/repair-probe.yml
           test "$(git hash-object tools/audit-resolved-inventory.json)" = '410e9bce992664e179fd17a7ea6b1c73f6c360f5'
           test "$(git hash-object tools/audit-resolved-advisories.py)" = '857fa628e6f44eab99a97c4e53d7225ed2457b7e'
           python3 tools/audit-resolved-advisories.py --self-test
@@ -62,3 +62,28 @@ jobs:
         run: python3 tools/preflight-ci.py --full
       - name: Verify release compilation and lint without packaging or signing
         run: gradle :app:prepareReleaseSimilarityModel :app:compileReleaseKotlin :app:lintRelease --no-daemon --stacktrace
+      - name: Record actual merged release component inventory
+        shell: bash
+        run: |
+          python3 - <<'PYCOMPONENTS'
+          import json, runpy, xml.etree.ElementTree as ET
+          from pathlib import Path
+          a = '{http://schemas.android.com/apk/res/android}'
+          path = runpy.run_path('tools/verify-release-manifest.py')['merged_manifest'](Path('app/build/intermediates'))
+          root = ET.parse(path).getroot()
+          application = root.find('application')
+          if application is None:
+              raise ValueError('missing merged application element')
+          rows = []
+          for node in application:
+              if node.tag not in {'activity', 'activity-alias', 'service', 'receiver', 'provider'}:
+                  continue
+              keys = ['name', 'exported', 'permission', 'readPermission', 'writePermission', 'authorities', 'grantUriPermissions', 'targetActivity', 'enabled']
+              row = {'kind': node.tag, **{key: node.get(a + key) for key in keys}}
+              row['filters'] = [[{'tag': child.tag, 'attributes': {k.removeprefix(a): v for k, v in child.attrib.items()}} for child in intent] for intent in node.findall('intent-filter')]
+              rows.append(row)
+              print('AUDIT_RELEASE_COMPONENT ' + json.dumps(row, sort_keys=True))
+          if not rows or any(not row['name'] for row in rows):
+              raise ValueError('missing component inventory')
+          print('AUDIT_RELEASE_COMPONENTS_COMPLETE count=' + str(len(rows)))
+          PYCOMPONENTS
