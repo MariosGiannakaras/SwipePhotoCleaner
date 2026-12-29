@@ -2,13 +2,17 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 1
+OPEN_BLOCKING_FINDINGS: 2
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
+
+## 2026-12-29 — A2 checkpoint D / full historical visual inventory and G-UX-02
+
+**1/5 new audit milestones, Phase 1/4 — A2 OPEN.** All 329/329 historical #299 captures independently inspected (282 additional); no new runtime/visual gate PASS. A2-UX-02 confirmed medium: Burst denial generic stop and REFUSED/UNCHANGED misclassified as not started; exact production outcome Kotlin isolated JVM reproduction passed (null=1 vs displayed not started=3). [Mockup 02](docs/audit-mockups/02-G-UX-02-burst-outcome.svg) and [D6 evidence/acceptance](docs/whole-app-standards-review-2026-12-29.md). G-UX-01 and G-UX-02 explicitly pending approval; G-SEC-01 source implemented, candidate validation pending. No app, media, permission, signing, release, version or CI changes. Matrix unchanged PASS=1/PARTIAL=103/NE=14/NA=4/FAIL=0/NR=0/EX=0. Remaining source/criterion, accessibility, dependency and performance coverage and candidate gates; no SDK/Gradle/emulator, checkout DNS blocked. Historical signed v0.1.26 unchanged.
 
 ## 2026-12-29 — A2 checkpoint C / visual evidence and G-UX-01 pending approval
 
