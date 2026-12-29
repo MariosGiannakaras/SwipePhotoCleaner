@@ -10,6 +10,12 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-29 — A2 checkpoint I / comparison and local decision evidence
+
+A2 checkpoint I: 1/5 audit milestones, Phase 1/4. 9 additional complete source reads covering comparison/index/grouping, burst membership, date hints, local decisions, Review and presentation. I-TEST-01 isolated exact-blob PhotoSimilarity: 16000 Hamming-radius queries matched brute force, 2000 quantized vectors and 4 invalid cases PASS. H tests retained; complete actual probe source preserved in audit record. Owner matrix TARGETED-H=11, A2-REFERENCED=18, FULL-I=9, FULL-H=10, H1-ONLY=55; 103 exact owners, not full semantic coverage. Matrix PASS=4/PARTIAL=102/NE=12/NA=4/FAIL=0/NR=0/EX=0. No new justified source correction, no app code/CI/version/APK/release changes. All 3 implemented groups remain open for validation. Next A2 remaining direct semantic owners, accessibility/compatibility, resolved dependency graph and representative performance, then exact pre-CI gates. Checkout DNS blocked; Gradle/SDK/emulator unavailable. No user action required.
+
+[Evidence and reproducible host probes](docs/whole-app-standards-review-2026-12-29.md).
+
 ## 2026-12-29 — A2 checkpoint H / critical policy and security review
 
 A2 checkpoint H: 1/5 audit milestones, Phase 1/4. Exact-blob isolated Kotlin H-TEST-01 geometry 34616 calls PASS (22366 valid returned, 12250 valid rejections including invalid inputs); H-TEST-02 gesture/animation policy 64080 cases PASS. Direct image/cache/permission/decision/source-scope and gesture review; 103 exact production Kotlin owners inventoried (FULL-H=10, TARGETED-H=11, A2-REFERENCED=19, H1-ONLY=63; not complete independent audit). Threat model TM-01–10 mapped, SE-01 documentary PASS; SE-16/PF-09 optional non-adoption decisions justified PASS. Public protobuf/AndroidSVG/MediaPipe triage found no new substantiated dependency correction. Matrix PASS=4/PARTIAL=102/NE=12/NA=4/FAIL=0/NR=0/EX=0. All three groups source implemented, full candidate validation pending; no new app code/CI/version/APK/release changes. Existing 329 historical captures fully reviewed, not fresh verification. Remaining A2 exact-source owners, accessibility, compatibility, resolved graph, real resource and candidate gates. Checkout DNS, Gradle/SDK/emulator unavailable. No user action required.

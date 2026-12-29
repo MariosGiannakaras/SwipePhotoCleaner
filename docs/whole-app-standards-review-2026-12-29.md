@@ -100,13 +100,13 @@ Counts: PASS=1, PARTIAL=103, NE=14, NA=4, FAIL=0, NR=0, EX=0. 122 unique rows, 6
 | PF-03 | PARTIAL | B2,V1 | Cold-launch and endpoint captures exist; assess time to first frame versus readiness and low transient contrast separately. |
 | PF-04 | PARTIAL | B2,V1,H1 | Motion calibration and native release pass; obtain comparable frame-timing/jank data across actual critical journeys. |
 | PF-05 | PARTIAL | D3,B4,H1 | Bounded SVG/preview dimensions, raster cache, stream digest and measured PSS; review all caches and large/invalid inputs. D8/H-TEST-01: exact-blob crop geometry 34616 calls PASS; real decoder memory/large media still pending. |
-| PF-06 | PARTIAL | D3,B4,H1 | Bounded analysis and small-gallery fixture; larger collection complexity, I/O and worst-case timings still need evidence. |
+| PF-06 | PARTIAL | D3,B4,H1 | Bounded analysis and small-gallery fixture; larger collection complexity, I/O and worst-case timings still need evidence. I-TEST-01 exact radius oracle 16000 and vector checks 2000 PASS; large-gallery actual resource/recall measurements remain open. |
 | PF-07 | PARTIAL | D4,H1 | Inspect complete Compose state/recomposition and measurement paths; no speculative stability annotation or rewrites. |
 | PF-08 | NE | D1,D3 | Background service/cancellation evidence exists but representative energy/wakeup measurements not established. |
 | PF-09 | PASS | B3,D7,H | Optional R8/profile non-adoption proportionately justified; no quantified optimization benefit and no optimized-release claim; revisit on measured bottleneck. |
 | PF-10 | NE | D1,H1 | Offline/privacy constraints intentional; no field telemetry requirement by default; determine useful privacy-preserving evidence. |
 | QA-01 | PARTIAL | B2,B3,H1 | 218 JVM, 74 regular native and repair/recovery lanes verified; cross-check coverage by risk/invariant and test definitions. |
-| QA-02 | PARTIAL | B2,H1 | Core/DAO tests exist; inspect all behavior and failure assertions against applicable criteria. |
+| QA-02 | PARTIAL | B2,H1 | Core/DAO tests exist; inspect all behavior and failure assertions against applicable criteria. H/I exact-blob isolated math/policy probes PASS; complete integrated suite and remaining owners pending. |
 | QA-03 | PARTIAL | B2,B3,H1 | Actual provider and Room boundaries exercised; check remaining API/permission/import/upgrade combinations. |
 | QA-04 | PARTIAL | B2,V1,H1 | Native journey evidence and all prior chains exist; independently reconcile every route/state and test method identity. |
 | QA-05 | PARTIAL | B2,H1 | Exact test inventory, motion qualification and bounded recovery; verify deterministic concurrency/time assertions and retries. |
@@ -134,7 +134,7 @@ Counts: PASS=1, PARTIAL=103, NE=14, NA=4, FAIL=0, NR=0, EX=0. 122 unique rows, 6
 | VI-11 | PARTIAL | V1,D3,B2 | Neutral photo stage, bounded preview, actual viewport gates; review all image/video/error states and asset rendering. |
 | IN-01 | PARTIAL | D4,V1,B2 | Motion/native evidence and feedback controls exist; complete response, cancellation and repeated-input review. |
 | IN-02 | PARTIAL | D4,V1 | Selection/focus semantics and visual affordances present in inspected owners; evaluate all interactive states. |
-| IN-03 | PARTIAL | D2,V1,H1 | Unknown/failure distinct in Room and provider; complete actual loading/empty/error/success states. D6: confirmed Burst outcome partition defect, G-UX-02 pending approval. G-UX-02 isolated outcome partition checks PASS; native verification pending. |
+| IN-03 | PARTIAL | D2,V1,H1 | Unknown/failure distinct in Room and provider; complete actual loading/empty/error/success states. D6: confirmed Burst outcome partition defect, G-UX-02 pending approval. G-UX-02 isolated outcome partition checks PASS; native verification pending. I direct comparison stage/Review availability source inspected; candidate UI checks pending. |
 | IN-04 | PARTIAL | D2,B2,H1 | Exact identity, no swipe mutation, review and platform consent; complete all destructive and local correction actions. |
 | IN-05 | PARTIAL | V1,H1 | Photo sheet and review captured; inspect all dialogs, snackbars, messages, progress and focus. |
 | IN-06 | PARTIAL | D2,B2,H1 | Recovery and receipts pass previous gates; evaluate whether every error is actionable and understandable. D6: explicit native denial reason missing for Burst; G-UX-02 pending approval. G-UX-02 explicit native denial source implemented; actual native evidence pending. |
@@ -385,7 +385,7 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `core/CaptureMetadata.kt` | `761b5f92fb26593fb8e2f280f45588184ba98e0b` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `core/ConsentBatch.kt` | `c52884f10beb7afe5557244acf8d2658ce393d47` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `core/DateRepair.kt` | `1364753c2a73a88071eb8cc2dff3f3677d435463` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
-| `core/EmbeddingIndex.kt` | `eb90ea76f175dafd36ac50505c13f356b89d9138` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
+| `core/EmbeddingIndex.kt` | `eb90ea76f175dafd36ac50505c13f356b89d9138` | FULL-I | Remaining caller/runtime checks per criterion |
 | `core/FolderRules.kt` | `674f1dad32ba2efb9bca79bc10cf75c632c52f8c` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `core/IndexRefreshPolicy.kt` | `579033f7f54f775bffdfa3577460c2fb4ed68917` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `core/MediaSafety.kt` | `a47c046b55a8f1b39f777865fe7ca5cd503543a2` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
@@ -393,7 +393,7 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `core/PhotoDecodeGeometry.kt` | `52a7731598e3e342004fc7eff8f152605497b8e9` | FULL-H | Remaining caller/runtime checks per criterion |
 | `core/PhotoDifference.kt` | `d2f9534f65b44d37cf3e8761b679c13b21ce01cd` | H1-ONLY | Independent A2 semantic review pending |
 | `core/PhotoRegistration.kt` | `201f48fdf2b39afcc8c1a8deeb48b5c5c4b0adee` | H1-ONLY | Independent A2 semantic review pending |
-| `core/PhotoSimilarity.kt` | `dc4f490700d056d4b58da288600783dd50c07359` | H1-ONLY | Independent A2 semantic review pending |
+| `core/PhotoSimilarity.kt` | `dc4f490700d056d4b58da288600783dd50c07359` | FULL-I | Remaining caller/runtime checks per criterion |
 | `core/RepairBurstBatch.kt` | `fcf35a078bbe045a3d83acd0138d496a9474b630` | H1-ONLY | Independent A2 semantic review pending |
 | `core/RepairExecutionPolicy.kt` | `767ee5f3491195636dd46b274c71c6515ab24004` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `core/RepairInventoryIdentity.kt` | `8e3957e8676dfb7c5da9bcd783ed578c838b2f02` | H1-ONLY | Independent A2 semantic review pending |
@@ -402,20 +402,20 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `core/RepairReindexEvidence.kt` | `e87cc8f97c4bf91f202a526b4800acae93ee7709` | H1-ONLY | Independent A2 semantic review pending |
 | `core/RepairRenameEvidence.kt` | `ec894a0d6a3624a5ee7f6041d9cbe3a951c6198b` | H1-ONLY | Independent A2 semantic review pending |
 | `core/RepairTimestampEvidence.kt` | `8531006b60a72e56a1948970d7daf8bde1eec0f6` | H1-ONLY | Independent A2 semantic review pending |
-| `core/SimilarityGrouping.kt` | `a8637d736754b3268099fcdfe8b93f8becc3d949` | H1-ONLY | Independent A2 semantic review pending |
+| `core/SimilarityGrouping.kt` | `a8637d736754b3268099fcdfe8b93f8becc3d949` | FULL-I | Remaining caller/runtime checks per criterion |
 | `core/SortScope.kt` | `a005b19ba24bef5267c49a7257ff2fc8d50e0ece` | FULL-H | Remaining caller/runtime checks per criterion |
 | `core/SwipeGesturePolicy.kt` | `23d42c0c6c7c8264d5b56814fb36b3679dd68a1a` | FULL-H | Remaining caller/runtime checks per criterion |
 | `core/TrashNotificationPresentation.kt` | `b6b467398159ca82a600c0753c25aafeb03ae708` | H1-ONLY | Independent A2 semantic review pending |
 | `core/VisualCopy.kt` | `216bff0f190a5bc409d95fdcb6bad65332bc6850` | H1-ONLY | Independent A2 semantic review pending |
 | `data/AnalysisLane.kt` | `517b62fbb43225aa7f982cc62e1c9ef0d4a74632` | FULL-H | Remaining caller/runtime checks per criterion |
 | `data/AppDatabase.kt` | `e262a600ba57a2c83cb923e179ce598572441687` | H1-ONLY | Independent A2 semantic review pending |
-| `data/BurstGroups.kt` | `0cdb331d23c1e2c26eddafed12f7750d6bfd2625` | H1-ONLY | Independent A2 semantic review pending |
+| `data/BurstGroups.kt` | `0cdb331d23c1e2c26eddafed12f7750d6bfd2625` | FULL-I | Remaining caller/runtime checks per criterion |
 | `data/ComparisonAnalysis.kt` | `65ea6c43fedc73034dce53413d0d54d9ffe7569e` | TARGETED-H | Complete semantic review outside recorded slices |
 | `data/DatabaseMigrations.kt` | `16fcc21d1ad2612c8acc211f7458ef0a5e0a60e4` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `data/DateRepairIndexRefresh.kt` | `7676df2f5fe1a25972147df69e40f8e979480e69` | H1-ONLY | Independent A2 semantic review pending |
 | `data/DateRepairReader.kt` | `2b42557195e5273bb6a8f0ddb5cbf5b25d260202` | H1-ONLY | Independent A2 semantic review pending |
 | `data/DecisionJournal.kt` | `90c6cdbb9990c4c4ae984e009ff812386c5cb8fb` | FULL-H | Remaining caller/runtime checks per criterion |
-| `data/DuplicateDateEvidence.kt` | `9a7c195e7389319d3dcae528fabe68a3b994b15c` | H1-ONLY | Independent A2 semantic review pending |
+| `data/DuplicateDateEvidence.kt` | `9a7c195e7389319d3dcae528fabe68a3b994b15c` | FULL-I | Remaining caller/runtime checks per criterion |
 | `data/DuplicateFolders.kt` | `0c4d20e3347fb09ea9fa616ab355ca44e870ebd0` | H1-ONLY | Independent A2 semantic review pending |
 | `data/Entities.kt` | `dbd717f95436cd21223f199acbdf4e3abb8d02d3` | H1-ONLY | Independent A2 semantic review pending |
 | `data/MediaBatchRuntime.kt` | `afacb82c8ce2db1783484c3e41c787cf64b50088` | FULL-H | Remaining caller/runtime checks per criterion |
@@ -449,7 +449,7 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `ui/BurstUngroupDialog.kt` | `830f4dde005a33b273016888699d44cd700a02e1` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/CalendarRangeDialog.kt` | `fab3b8e17f23ba59606bcd98ae4b162b43957ea2` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/CompactControls.kt` | `3c1fde2af677da9b7297a52781b12b5aa1a1d393` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/ComparisonActions.kt` | `4e8d24a039f77ea15c02e058be6146bbd71be6cc` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/ComparisonActions.kt` | `4e8d24a039f77ea15c02e058be6146bbd71be6cc` | FULL-I | Remaining caller/runtime checks per criterion |
 | `ui/ConfigTransferDialog.kt` | `3b2d983cc2aabb3d0a996dbf598421b3f6cedc1c` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/DateRepairScreen.kt` | `169501856a57020fabda1e6f2d9bbefeadd867a6` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/DateRepairSession.kt` | `621385229be8c2e732f9579beca4da1637c89f0f` | H1-ONLY | Independent A2 semantic review pending |
@@ -459,7 +459,7 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `ui/FolderTree.kt` | `169ceff7392b7b8551dab8964ca603bed75d3a77` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/GalleryCompareScreen.kt` | `dc17150c336eceba11b110ce8b27cc1226713aaf` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/GalleryPhotoPreview.kt` | `49f7d2b0c3e886add7f727884eabbc9baf83a2eb` | TARGETED-H | Complete semantic review outside recorded slices |
-| `ui/GalleryPresentation.kt` | `2773c0a32a69c09e9f6c97822c6489e4ff5fa5fb` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/GalleryPresentation.kt` | `2773c0a32a69c09e9f6c97822c6489e4ff5fa5fb` | FULL-I | Remaining caller/runtime checks per criterion |
 | `ui/OperationHistoryPresentation.kt` | `74575377562d9d404b061916e2fcddb8313d927b` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/OrganizerMotion.kt` | `d38c982b4753523e7238dc25ea321c42cb7e6ff7` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/OrganizerTheme.kt` | `0f511a23159acc6443592f66ac2d85f8271cea33` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
@@ -473,7 +473,7 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `ui/PreviewPresentation.kt` | `d8968b32f3a5ddf4c4d9e4ee53adcda9170a4537` | FULL-H | Remaining caller/runtime checks per criterion |
 | `ui/RepairActivityConsent.kt` | `0e8e18202fed5977cff56c9451c9f5a99a63a5de` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/RepairVisitFence.kt` | `72e99f68197830e8f05636e0799f98feda824531` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/ReviewAvailability.kt` | `4d686052723ab0f256e59f65046c8923710ff7b6` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/ReviewAvailability.kt` | `4d686052723ab0f256e59f65046c8923710ff7b6` | FULL-I | Remaining caller/runtime checks per criterion |
 | `ui/ReviewFilter.kt` | `c0eca89c350dd2831c72be1681ff9ec37c49718b` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/ReviewRangeSelection.kt` | `12f32a3ec77947cdf879543becb27c1dff735904` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/Screens.kt` | `77ab37ab0c803c8c657236ba1b2439e9a70981be` | H1-ONLY | Independent A2 semantic review pending |
@@ -482,8 +482,161 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `ui/SortPresentation.kt` | `1229d128301abe0a5d76b2a6e21836e5f7edaf21` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/SourceAlbumSheet.kt` | `d8dbd6da26cc4444ad3fdc34809c75a09e128976` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/StorageUsageHeader.kt` | `df4a032063dcf1770817fc70498e0c341d525b92` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/WorkflowPresentation.kt` | `c829de59ad46c221d1357117235af0c0e5228974` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/WorkflowPresentation.kt` | `c829de59ad46c221d1357117235af0c0e5228974` | FULL-I | Remaining caller/runtime checks per criterion |
 
 Current first unfinished milestone A2: complete remaining independent owners and applicable criterion × route/state coverage, accessibility, compatibility, performance and dependency evidence. Current checkout still DNS blocked; gradle/adb/SDK unavailable; no new native run, no release. Keep all existing historical visual inventory and exact candidate gates, no new proposals or changes without concrete findings. 
 
 A2 checkpoint H: 1/5 audit milestones, Phase 1/4. Exact-blob isolated Kotlin H-TEST-01 geometry 34616 calls PASS (22366 valid returned, 12250 valid rejections including invalid inputs); H-TEST-02 gesture/animation policy 64080 cases PASS. Direct image/cache/permission/decision/source-scope and gesture review; 103 exact production Kotlin owners inventoried (FULL-H=10, TARGETED-H=11, A2-REFERENCED=19, H1-ONLY=63; not complete independent audit). Threat model TM-01–10 mapped, SE-01 documentary PASS; SE-16/PF-09 optional non-adoption decisions justified PASS. Public protobuf/AndroidSVG/MediaPipe triage found no new substantiated dependency correction. Matrix PASS=4/PARTIAL=102/NE=12/NA=4/FAIL=0/NR=0/EX=0. All three groups source implemented, full candidate validation pending; no new app code/CI/version/APK/release changes. Existing 329 historical captures fully reviewed, not fresh verification. Remaining A2 exact-source owners, accessibility, compatibility, resolved graph, real resource and candidate gates. Checkout DNS, Gradle/SDK/emulator unavailable. No user action required.
+
+## 2026-12-29 — A2 checkpoint I: comparison retrieval, local decisions and review truthfulness
+
+**A2 OPEN — 1/5 milestones, Phase 1/4.** Additional complete text read in I: core/EmbeddingIndex.kt, core/SimilarityGrouping.kt, core/PhotoSimilarity.kt, data/DuplicateDateEvidence.kt, data/BurstGroups.kt, ui/ComparisonActions.kt, ui/GalleryPresentation.kt, ui/WorkflowPresentation.kt, ui/ReviewAvailability.kt. Targeted relevant SimilarityScanner (320–385), ComparisonAnalysis, GalleryCompareScreen, SimilaritySheet evidence propagation. The owner matrix above is updated with FULL-I = complete text read in I, not full caller or runtime certification. Latest owner-level counts TARGETED-H=11, A2-REFERENCED=18, FULL-I=9, FULL-H=10, H1-ONLY=55. Historical H counts describe that checkpoint only.
+
+- `EmbeddingIndex.kt`: bounded deterministic 8×16-bit projection index with round-robin probes, candidate cap and reported limiting; `EmbeddingGrouping` complete-link evidence over group witnesses, cosine is proposal/verification input not byte identity, small scopes <=64 exhaustive over representative groups, large scopes approximate. `SimilarityGrouping.kt`: exact Hamming lookup plus constrained center alternative, complete-link predicate and disjoint groups, no unconditional transitive merging. `PhotoSimilarity.kt`: separate perceptual hash vs exact byte identity, textured/color/aspect and cosine thresholds; quality metrics are advisory, not destructive authority. `SimilarityScanner.kt:320–379`: explicitly marks large-scope approximation independent of candidate cap, limited candidates and pixel-confirmation budget as skipped, uses identity-specific witnesses for small-scope pixel evidence. `SimilaritySheet.kt:437–440` discloses indexed candidate retrieval can miss similar shots. ComparisonAnalysis:155–193 differentiates absent/failed/partial/complete execution evidence; completed approximate algorithm is not exhaustive proof of all matches. Preserve declared tradeoff; no all-pairs large-library rewrite. Need actual precision/recall/resource benchmarks and candidate native evidence; do not infer them from synthetic math.
+- `DuplicateDateEvidence.kt`: bounded 32 actual calendar-day observations per exact-byte survivor, requires valid row incarnation and digest, not a preferred date or write grant. `BurstGroups.kt`: exact volume/folder/sequence grouping, ambiguous duplicate ordinal/URI withheld; folded members only from current filtered deck, inspected-only next remains in authoritative order.
+- `ComparisonActions.kt`: explicit local decision dialog, expected pending/review snapshots, eligibility/status and exact identity check, busy second-input guard; no provider consent/write requested. `GalleryPresentation.kt`: exact queued-photo identity instead of URI-only preview, root Back ownership, group handoff needs two in a single eligible mode, truthful incomplete/failed/not-scanned labels. `WorkflowPresentation.kt`: local quick Undo versus cross-workflow explicit confirmation; bounded progress display doesn't alter journal; receipt routing separate from authority. `ReviewAvailability.kt`: locked/invalid/access denied/unchecked/changed/unobserved states distinct; missing not evidence of deletion; exact confirmation requires all selected rows READY. Need complete ViewModel/DAO transaction and actual selected/revoked/late input journey reconciliation. No new justified product or UI change.
+
+### I-TEST-01 — actual isolated comparison-policy validation
+
+Exact candidate `core/PhotoSimilarity.kt` git hash-object = `dc4f490700d056d4b58da288600783dd50c07359`, matched remote blob. Host kotlinc-jvm 1.9.0/JRE21, synthetic values only. Test generated with Kotlin Random(122): 2048 Long hashes including repeated 0 and -1; 2000 query hashes alternating known/random; each radius [0,1,2,6,16,32,63,64]; compare HammingIndex.within IDs and duplicate count to independently enumerated java.lang.Long.bitCount oracle. Also 2000 seeded 1024-component vectors uniform [-1,1], quantization size/range, cosine self/opposite checks with 1e-12 tolerance; zero cosine returns -1, zero/NaN/infinite input quantization rejected. Actual commands:
+```sh
+kotlinc PhotoSimilarity.kt SimilarityProbe.kt -include-runtime -d similarity.jar
+java -jar similarity.jar
+# SIMILARITY_POLICY_PASS exact_radius_queries=16000 quantized_vectors=2000 invalid_cases=4 seed=122
+```
+Exit 0. No Android ML inference, real gallery detection-quality or runtime performance claims. Isolated host evidence only; not extra Gradle method identities. PF-06, QA-02, IN-03 remain PARTIAL. No product, tests, workflows, permission, signing, version, APK or CI changes in I. Existing G-SEC-01/G-UX-01/G-UX-02 await mandatory candidate checks.
+
+### Reproducibility supplement — actual H/I probe code
+
+The three probes below are audit-only temporary host runners, not changes to production code or Gradle suites. Copy corresponding exact-blob production source into a temporary directory, save the indicated runner text, and execute the commands recorded above; hashes, environment and results are recorded. No real photos are required.
+
+**GeometryProbe.kt**
+```kotlin
+import com.marios.swipephotocleaner.core.PhotoDecodeGeometry
+import kotlin.random.Random
+
+fun main() {
+    val rng = Random(122)
+    var calls=0; var accepted=0; var rejected=0
+    fun probe(w:Int,h:Int,vw:Int,vh:Int,z:Float,x:Float,y:Float,detail:Boolean, expect:Boolean?=null) {
+        calls++
+        val r=PhotoDecodeGeometry.region(w,h,vw,vh,z,x,y,detail)
+        if(expect != null) check((r!=null)==expect) { "Unexpected result: $w,$h,$vw,$vh,$z,$x,$y,$detail: $r" }
+        if(r==null){rejected++;return}
+        accepted++
+        check(r.targetWidth in 1..minOf(w,16384) && r.targetHeight in 1..minOf(h,16384))
+        check(r.targetWidth.toLong()*r.targetHeight<=64_000_000L)
+        check(r.left in 0 until r.right && r.right<=r.targetWidth && r.top in 0 until r.bottom && r.bottom<=r.targetHeight)
+        check(r.width.toLong()*r.height<=PhotoDecodeGeometry.MAX_OUTPUT_PIXELS)
+        if(!detail) check(r.left==0 && r.top==0 && r.right==r.targetWidth && r.bottom==r.targetHeight)
+    }
+    val dims=listOf(1,2,7,128,1080,2400,4096,16384,100000,Int.MAX_VALUE)
+    for(w in dims)for(h in dims)for(vw in listOf(1,1080,2400,8192))for(vh in listOf(1,1080,2400,8192))for(detail in listOf(false,true))for(z in listOf(1f,2.5f,5f))probe(w,h,vw,vh,z,0f,0f,detail,true)
+    repeat(25000){
+        val w=rng.nextInt(1,200000);val h=rng.nextInt(1,200000)
+        val vw=rng.nextInt(1,8193);val vh=rng.nextInt(1,8193)
+        probe(w,h,vw,vh,1f+rng.nextFloat()*4f,(rng.nextFloat()*4-2)*vw,(rng.nextFloat()*4-2)*vh,true)
+    }
+    for(z in listOf(Float.NaN,Float.POSITIVE_INFINITY,Float.NEGATIVE_INFINITY,0f,.99f,5.01f))probe(400,300,1080,2400,z,0f,0f,true,false)
+    for(p in listOf(Float.NaN,Float.POSITIVE_INFINITY,Float.NEGATIVE_INFINITY)) {probe(400,300,1080,2400,2f,p,0f,true,false);probe(400,300,1080,2400,2f,0f,p,true,false)}
+    probe(0,300,1080,2400,2f,0f,0f,false,false);probe(400,-1,1080,2400,2f,0f,0f,true,false)
+    probe(400,300,0,2400,2f,0f,0f,true,false);probe(400,300,1080,-1,2f,0f,0f,true,false)
+    println("GEOMETRY_PASS calls=$calls accepted=$accepted rejected=$rejected seed=122")
+}
+```
+
+**SwipeProbe.kt**
+```kotlin
+package com.marios.swipephotocleaner.core
+
+import kotlin.math.abs
+import kotlin.random.Random
+
+fun main() {
+    var count=0
+    val rng=Random(122)
+    repeat(20000){
+        val w=rng.nextInt(240,4097).toFloat(); val h=rng.nextInt(240,4097).toFloat()
+        val x=(rng.nextFloat()*2-1)*w; val y=(rng.nextFloat()*2-1)*h
+        for(lock in listOf(null,SwipeAxis.HORIZONTAL,SwipeAxis.VERTICAL)){
+            val result=SwipeGesturePolicy.classify(x,y,w,h,lock)
+            if(result!=SwipeRelease.CANCEL)check(lock!=null&&lock==SwipeGesturePolicy.axis(x,y,w,h))
+            val reverse=SwipeGesturePolicy.classify(-x,-y,w,h,lock)
+            check(reverse==when(result){SwipeRelease.LEFT->SwipeRelease.RIGHT;SwipeRelease.RIGHT->SwipeRelease.LEFT;SwipeRelease.NEXT->SwipeRelease.PREVIOUS;SwipeRelease.PREVIOUS->SwipeRelease.NEXT;SwipeRelease.CANCEL->SwipeRelease.CANCEL})
+            if(lock==null)check(result==SwipeRelease.CANCEL)
+            if(result==SwipeRelease.LEFT||result==SwipeRelease.RIGHT)check(abs(x)>w*.22f)
+            if(result==SwipeRelease.NEXT||result==SwipeRelease.PREVIOUS)check(abs(y)>minOf(h*.12f,w*.18f))
+            count++
+        }
+    }
+    for (w in listOf(240f,360f,1080f,4096f)) for (h in listOf(240f,720f,2400f,4096f)) {
+        check(SwipeGesturePolicy.classify(.22f*w,0f,w,h)==SwipeRelease.CANCEL)
+        check(SwipeGesturePolicy.classify(.23f*w,0f,w,h)==SwipeRelease.RIGHT)
+        check(SwipeGesturePolicy.classify(w,0f,w,h,SwipeAxis.VERTICAL)==SwipeRelease.CANCEL)
+        check(SwipeGesturePolicy.classify(w,w,w,h)==SwipeRelease.CANCEL)
+        count+=4
+    }
+    for (bad in listOf(Float.NaN,Float.NEGATIVE_INFINITY,Float.POSITIVE_INFINITY)) {
+        check(SwipeGesturePolicy.classify(bad,0f,360f,720f)==SwipeRelease.CANCEL)
+        check(SwipeGesturePolicy.classify(0f,bad,360f,720f)==SwipeRelease.CANCEL)
+        check(SwipeGesturePolicy.classify(100f,0f,bad,720f)==SwipeRelease.CANCEL)
+        check(SwipeGesturePolicy.classify(100f,0f,360f,bad)==SwipeRelease.CANCEL)
+        count+=4
+    }
+    for(slope in listOf(.8f,1f,1.35f)) {
+        var last=-1f
+        for(i in 0..1000){val p=i/1000f;val v=swipeReleaseTravel(p,slope);check(v in 0f..1f && v>=last);last=v;count++}
+        check(last==1f)
+    }
+    var lastTint=-1f;var lastBlur=2f;var lastOpacity=2f
+    for(i in 0..1000){val p=i/1000f;val tint=swipeTintStrength(p);val blur=swipeNeighborBlurOpacity(p);val opacity=swipeCardOpacity(p)
+        check(tint in 0f..1f&&blur in 0f..1f&&opacity in 0f..1f)
+        check(tint>=lastTint&&blur<=lastBlur&&opacity<=lastOpacity+1e-6f)
+        lastTint=tint;lastBlur=blur;lastOpacity=opacity;count++
+    }
+    println("SWIPE_POLICY_PASS cases=$count seed=122")
+}
+```
+
+**SimilarityProbe.kt**
+```kotlin
+package com.marios.swipephotocleaner.core
+
+import kotlin.math.abs
+import kotlin.random.Random
+
+fun main() {
+    val rng=Random(122)
+    val values=List(2048){ if(it%7==0) 0L else if(it%11==0) -1L else rng.nextLong() }
+    val index=HammingIndex<Int>()
+    values.forEachIndexed { id,v -> index.add(v,id) }
+    var queries=0
+    repeat(2000){
+        val v=if(it%2==0)values[rng.nextInt(values.size)] else rng.nextLong()
+        for (r in listOf(0,1,2,6,16,32,63,64)) {
+            val result=index.within(v,r)
+            val expected=values.indices.filter{java.lang.Long.bitCount(v xor values[it])<=r}
+            check(result.size==result.toSet().size && result.toSet()==expected.toSet())
+            queries++
+        }
+    }
+    val zero=ByteArray(1024)
+    check(PhotoSimilarity.cosine(zero,zero)==-1.0)
+    check(PhotoSimilarity.quantize(FloatArray(1024))==null)
+    check(PhotoSimilarity.quantize(floatArrayOf(Float.NaN))==null)
+    check(PhotoSimilarity.quantize(floatArrayOf(Float.POSITIVE_INFINITY))==null)
+    var vectors=0
+    repeat(2000){
+        val x=FloatArray(1024){rng.nextFloat()*2-1}
+        val q=requireNotNull(PhotoSimilarity.quantize(x))
+        val reverse=q.map{(-it).toByte()}.toByteArray()
+        check(q.size==1024 && q.all{it.toInt() in -127..127})
+        check(abs(PhotoSimilarity.cosine(q,q)-1.0)<1e-12)
+        check(abs(PhotoSimilarity.cosine(q,reverse)+1.0)<1e-12)
+        vectors++
+    }
+    println("SIMILARITY_POLICY_PASS exact_radius_queries=$queries quantized_vectors=$vectors invalid_cases=4 seed=122")
+}
+```
+
+A2 checkpoint I: 1/5 audit milestones, Phase 1/4. 9 additional complete source reads covering comparison/index/grouping, burst membership, date hints, local decisions, Review and presentation. I-TEST-01 isolated exact-blob PhotoSimilarity: 16000 Hamming-radius queries matched brute force, 2000 quantized vectors and 4 invalid cases PASS. H tests retained; complete actual probe source preserved in audit record. Owner matrix TARGETED-H=11, A2-REFERENCED=18, FULL-I=9, FULL-H=10, H1-ONLY=55; 103 exact owners, not full semantic coverage. Matrix PASS=4/PARTIAL=102/NE=12/NA=4/FAIL=0/NR=0/EX=0. No new justified source correction, no app code/CI/version/APK/release changes. All 3 implemented groups remain open for validation. Next A2 remaining direct semantic owners, accessibility/compatibility, resolved dependency graph and representative performance, then exact pre-CI gates. Checkout DNS blocked; Gradle/SDK/emulator unavailable. No user action required.
