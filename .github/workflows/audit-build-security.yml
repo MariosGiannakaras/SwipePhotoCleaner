@@ -1,0 +1,64 @@
+name: Audit build-only security constraints
+on:
+  push:
+    branches: [ci-audit-build-security]
+permissions:
+  contents: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+concurrency:
+  group: spc-audit-build-security
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify diagnostic scope and parser contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '80f87ed7e712453f72e7982ae91e42dbd4985309'
+          git diff --exit-code HEAD^ HEAD -- app m06fixture settings.gradle.kts gradle.properties .github/workflows/build-apk.yml .github/workflows/screenshots.yml .github/workflows/repair-probe.yml
+          test "$(git hash-object tools/audit-resolved-inventory.json)" = '410e9bce992664e179fd17a7ea6b1c73f6c360f5'
+          test "$(git hash-object tools/audit-resolved-advisories.py)" = '857fa628e6f44eab99a97c4e53d7225ed2457b7e'
+          python3 tools/audit-resolved-advisories.py --self-test
+          python3 tools/audit-build-classpath.py --self-test
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '9.6.0'
+          cache-disabled: true
+      - name: Install Android SDK 37.2 with stable command-line tools
+        run: bash tools/install-android-sdk.sh
+      - name: Resolve actual Gradle graphs and check patched build versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          graphs="$(mktemp -d "$RUNNER_TEMP/build-security.XXXXXXXX")"
+          gradle :buildEnvironment :app:buildEnvironment --no-daemon --console=plain --stacktrace | tee "$graphs/build.txt"
+          gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon --console=plain --stacktrace | tee "$graphs/debug.txt"
+          gradle :app:dependencies --configuration releaseRuntimeClasspath --no-daemon --console=plain --stacktrace | tee "$graphs/release.txt"
+          python3 tools/audit-build-classpath.py "$graphs"
+      - name: Prepare existing host preflight tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          python3 -m venv "$RUNNER_TEMP/spc-visual-env"
+          "$RUNNER_TEMP/spc-visual-env/bin/python" -m pip install --disable-pip-version-check Pillow==12.1.1
+          echo "$RUNNER_TEMP/spc-visual-env/bin" >> "$GITHUB_PATH"
+      - name: Full existing host compile lint manifest and JVM preflight
+        run: python3 tools/preflight-ci.py --full
+      - name: Verify release compilation and lint without packaging or signing
+        run: gradle :app:prepareReleaseSimilarityModel :app:compileReleaseKotlin :app:lintRelease --no-daemon --stacktrace
