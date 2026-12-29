@@ -35,7 +35,7 @@ for arm in A B B A B A A B; do
   adb logcat -c
   adb logcat -v brief -s SPC_A05_PERF:I SPC_D24_PROBE:I SPC_DATE_REPAIR_FIXTURE:I > "$out/$i.trace" 2>&1 &
   log_pid=$!
-  timeout --signal=TERM --kill-after=20s 8m adb shell am instrument -w -e class "$method" "$runner" | tee "$out/$i.instrument"
+  timeout --signal=TERM --kill-after=20s 8m adb shell am instrument -w -r -e class "$method" "$runner" | tee "$out/$i.instrument"
   kill "$log_pid" 2>/dev/null || true
   wait "$log_pid" 2>/dev/null || true
   log_pid=""

@@ -16,6 +16,12 @@ def parse(trial, arm, instrumentation, log):
         raise ValueError("unexpected trial order")
     if len(re.findall(r"^OK \(1 test\)\s*$", instrumentation, re.M)) != 1 or len(re.findall(r"^INSTRUMENTATION_CODE: -1\s*$", instrumentation, re.M)) != 1:
         raise ValueError("missing exact completed single-test instrumentation result")
+    if re.findall(r"^INSTRUMENTATION_STATUS_CODE: (-?\d+)\s*$", instrumentation, re.M) != ["1", "0"]:
+        raise ValueError("unexpected instrumentation status sequence")
+    for key, expected in (("class", "com.marios.swipephotocleaner.data.MediaPerformanceDeviceTest"),
+                          ("test", "boundedProviderScanThumbnailAndVerifiedMoveCosts")):
+        if re.findall(r"^INSTRUMENTATION_STATUS: " + key + r"=(.*)$", instrumentation, re.M) != [expected, expected]:
+            raise ValueError("unexpected instrumentation identity")
     if re.search(r"FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed", instrumentation):
         raise ValueError("instrumentation failure")
     markers = [line.split("A05_PROVIDER_PASS ", 1)[1] for line in log.splitlines() if "A05_PROVIDER_PASS " in line]
@@ -47,12 +53,16 @@ def summarize(rows):
     return result
 
 def self_test():
-    inst = "OK (1 test)\nINSTRUMENTATION_CODE: -1\n"
+    status = ("INSTRUMENTATION_STATUS: class=com.marios.swipephotocleaner.data.MediaPerformanceDeviceTest\n"
+              "INSTRUMENTATION_STATUS: test=boundedProviderScanThumbnailAndVerifiedMoveCosts\n")
+    inst = status + "INSTRUMENTATION_STATUS_CODE: 1\n" + status + "INSTRUMENTATION_STATUS_CODE: 0\nOK (1 test)\nINSTRUMENTATION_CODE: -1\n"
     marker = "A05_PROVIDER_PASS fixtures=49 catalog_rows=49 scan_ms=62,17,19 thumbnail_12_ms=302,176 thumbnail_max_bytes=1228800 preview_ms=116 preview_bytes=1396736 pss_before_kb=108062 pss_after_kb=108296 jpeg_bytes=2592798 single_sha256_ms=28 verified_move_ms=290"
     rows = [parse(i, arm, inst, marker) for i, arm in enumerate(ORDER, 1)]
     assert summarize(rows)["A"]["scan_median_ms"]["median"] == 19
     assert summarize(rows)["B"]["verified_move_ms"]["median"] == 290
     for bad_inst, bad_log in ((inst.replace("-1", "0"), marker), (inst + "FAILURES!!!", marker),
+                              (inst.replace("STATUS_CODE: 0", "STATUS_CODE: -2"), marker),
+                              (inst.replace("test=boundedProvider", "test=wrongProvider"), marker),
                               (inst, marker + "\n" + marker), (inst, marker.replace("catalog_rows=49", "catalog_rows=50")),
                               (inst, marker.replace("62,17,19", "62,17")), (inst, marker.replace("move_ms=290", "move_ms=-1"))):
         try:
