@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-29 — A2 checkpoint AI / actual isolated build-security run
+
+Phase 3/4, 1/5 audit milestones. Checkpoint AI: isolated U-SEC-03 host-only build mitigation feasibility actually dispatched as run 52620853310, exact b5a23b2 on ci-audit-build-security, status in_progress, conclusion pending. Local parser and YAML/shell checks PASS; actual Gradle graph, OSV, compile/lint/JVM and release compile results not yet reconciled. Main changes documentation only, integrated #301 unchanged. 52 PASS/63 PARTIAL/2 NE/5 NA. No signing or APK packaging/release; no user action.
+
 ## 2026-12-29 — A2 checkpoint AH / isolated build-security feasibility preflight
 
 Phase 3/4, 1/5 audit milestones. Checkpoint AH: GitHub access restored. U-SEC-03 isolated build-security feasibility candidate b5a23b2 prepared for one host-only diagnostic (not a production change), seven explicit build-classpath constraints for six affected modules plus aligned bcutil. No AGP/Kotlin/SDK/app dependency or signing change. Exact parser local self-test and workflow YAML/shell syntax checks passed, remote blobs match; no local Gradle/SDK and direct Git DNS unavailable. Require unchanged app debug/release coordinate inventories, actual fixed build versions and full current build Maven OSV query, then existing full host/compile/lint/manifest/JVM preflight and release compilation/lint without packaging. Native/integrated and production acceptance not run. 52 PASS/63 PARTIAL/2 NE/5 NA unchanged. No APK, no user action.
