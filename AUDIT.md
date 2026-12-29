@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-29 — A2 checkpoint C / visual evidence and G-UX-01 pending approval
+
+37 more actual historical #299 captures independently inspected (47/329 cumulative). Confirmed low-severity A2-UX-01 with source and actual screenshot evidence; [G-UX-01 numbered mockup](docs/audit-mockups/01-G-UX-01-exclusion-folder-search.svg) and [acceptance criteria](docs/whole-app-standards-review-2026-12-29.md). No product changes; only proposal and documentation. No new test/CI/release evidence; current gate PENDING, G-SEC-01 validation outstanding. Whole-app A2 not complete. Prior immutable signed release unchanged.
+
 ## 2026-12-29 — A2 checkpoint B / G-SEC-01 active, release gate PENDING
 
 New independent finding A2-SEC-01: mutable first-level GitHub Actions references in the signed release trust chain. Narrow G-SEC-01 source correction pins 15 references to exactly the same four upstream SHAs resolved by all nine #299 required jobs and #31; full reference inventory/reverse-equivalence checks pass. No other workflow change or app behavior, permissions, signing keys, tests or version changes. [Independent matrix, causal evidence and validation requirements](docs/whole-app-standards-review-2026-12-29.md). New candidate audit gate is PENDING above (AUDITED_SOURCE_COMMIT still identifies last historical audited source, not a new sign-off). Release-specific v0.1.26 PASS remains immutable below. No new execution; G-SEC-01 remains open until required candidate validation and whole-app gate. No dispatch or release.
