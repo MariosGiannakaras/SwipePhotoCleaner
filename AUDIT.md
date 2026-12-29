@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-29 — A2 checkpoint AG / completed resolved-advisory evidence
+
+Phase 3/4, 1/5 audit milestones. Checkpoint AG: actual isolated OSV lookup 52616790301 SUCCESS, exact full 260 distinct coordinate responses matched to #301 manifest, 8 advisories in 6 build-only Maven versions; zero OSV matches in resolved debug/release Maven graphs (not a binary/native/SDK or exploitability clearance). U-SEC-03 expanded to Bouncy Castle bcprov/bcpkix 1.80.2 in AGP classpath, plus known Guava, Commons Lang, jose4j and JDOM. All 8 records linked and scope triaged; build/signing trust boundary and safe upstream mitigation assessment remain open. No arbitrary classpath overrides; no evidence of vulnerable app runtime or compromised signature. T-PF-01 closed bounded matched test; #301 9/9 PASS unchanged. 52 PASS/63 PARTIAL/2 NE/5 NA, 103/103 Kotlin/18 XML review. No product/build dependency/release change or new CI dispatch. No user action.
+
 ## 2026-12-29 — A2 checkpoint AF / public advisory lookup dispatched
 
 Phase 3/4, 1/5 audit milestones. Checkpoint AF: exact public Maven advisory lookup 52616790301 on ci-audit-advisory, SHA 0f818d633271c01847b68282392330d4119de39c, actual status completed, conclusion success. 260 distinct resolved version coordinates, one host-only job; no build/emulator/signing. T-PF-01 closed from actual matched 8/8 evidence. Matrix 52 PASS/63 PARTIAL/2 NE/5 NA; U-SEC-03 and actual database results, remaining API/accessibility/resource evidence and final sign-off remain open. No product change, no integrated rerun or release. No user action.
