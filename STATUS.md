@@ -1,5 +1,9 @@
 # Project status
 
+## 2026-12-29 — A2 checkpoint AB / diagnostic failure and signing scope
+
+Phase 3/4, 1/5 audit milestones. Checkpoint AB: current 103/103 Kotlin and 18/18 XML review retained; 46 PASS/5 NA/68 PARTIAL/3 NE. Signing/current-tree path inventory reviewed; SE-07 PARTIAL, not a full history/content secret scan. U-SEC-03 remains open. Isolated A05 run 52601178125 failed before any trial: both exact APK pairs built, emulator booted, then diagnostic `emulator -version` returned 127 because PATH lacked the binary. Corrected only SDK absolute version-probe path in diagnostic commit d24d78e8130d4807d02c987ed0d50c95687ebd0b; local shell syntax/parser self-test and synthetic PATH-independent version invocation passed. No APK/product regression or A/B measurement established. One focused retry justified after exact diagnosis; no integrated CI repeat, no release, no user action.
+
 ## 2026-12-29 — A2 checkpoint AA / criterion evidence reconciliation
 
 Phase 3/4, 1/5 audit milestones. Checkpoint AA: 103/103 Kotlin owners and all 18 main XML resource texts reviewed; 41 previously unresolved criteria closed PASS on specific existing source and executed evidence, not blanket runtime claims. Matrix 46 PASS/5 NA/67 PARTIAL/4 NE, 122 total. Static DateRepair opaque contrast ratios independently calculated, no new visual change. Actual matched A05 run 52601178125 passed hosted exact-ref/parser/shell/SDK/KVM/image preflight, two APK builds in progress at readback. T-PF-01 and U-SEC-03 remain open; current #301 9/9 required CI PASS unchanged. No app, release or integrated workflow changes. No user action.
