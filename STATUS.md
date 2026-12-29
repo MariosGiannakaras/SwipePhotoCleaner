@@ -3,6 +3,8 @@
 ## 2026-12-29 — A2 checkpoint AB / diagnostic failure and signing scope
 
 Phase 3/4, 1/5 audit milestones. Checkpoint AB: current 103/103 Kotlin and 18/18 XML review retained; 46 PASS/5 NA/68 PARTIAL/3 NE. Signing/current-tree path inventory reviewed; SE-07 PARTIAL, not a full history/content secret scan. U-SEC-03 remains open. Isolated A05 run 52601178125 failed before any trial: both exact APK pairs built, emulator booted, then diagnostic `emulator -version` returned 127 because PATH lacked the binary. Corrected only SDK absolute version-probe path in diagnostic commit d24d78e8130d4807d02c987ed0d50c95687ebd0b; local shell syntax/parser self-test and synthetic PATH-independent version invocation passed. No APK/product regression or A/B measurement established. One focused retry justified after exact diagnosis; no integrated CI repeat, no release, no user action.
+Actual corrected isolated retry 52604323373 was queued at readback after nonforce ci-audit-perf advance to d24d78e8130d4807d02c987ed0d50c95687ebd0b; no measurement result yet. See https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52604323373.
+
 
 ## 2026-12-29 — A2 checkpoint AA / criterion evidence reconciliation
 
