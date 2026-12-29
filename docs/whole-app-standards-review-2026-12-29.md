@@ -60,13 +60,13 @@ Counts: PASS=1, PARTIAL=103, NE=14, NA=4, FAIL=0, NR=0, EX=0. 122 unique rows, 6
 | AR-02 | PARTIAL | H1,D3 | Confirm all I/O boundaries and exceptions such as platform-owned consent, preview and external viewer. |
 | AR-03 | PARTIAL | D2,H1 | Reconcile Room, provider, ViewModel, Compose saved state and OS consent owners. |
 | AR-04 | PARTIAL | D2,H1,D4 | Follow intent through mutation and render for all routes and repeated/late inputs. |
-| AR-05 | PARTIAL | H1,D4,B2 | Full lifecycle and restored route review; not just earlier passing tests. |
+| AR-05 | PARTIAL | H1,D4,B2 | Full lifecycle and restored route review; not just earlier passing tests. J: DateRepairSession and Activity consent lifecycle read; actual lifecycle/permission tests pending. |
 | AR-06 | PARTIAL | H1 | Existing core policies provide meaningful separation; no mandatory use-case layer; inspect remaining shared policy boundaries. |
 | AR-07 | PARTIAL | H1,D3 | Inspect constructors, Android port seams and test replacements; no speculative DI framework. |
 | AR-08 | PASS | B1,H1,D5.1 | Two separate Android app modules (production and isolated fixture); no project dependency edges or need for artificial fragmentation. Verified exact configuration; no build-speed claim. |
 | AR-09 | PARTIAL | D2,D3,H1 | Check model mappings, units, URI identity, metadata and migration contracts throughout. |
-| RE-01 | PARTIAL | D2,D3,B2,B3,H1 | Review all journal transitions and verify recovery chain, not solely source guards. |
-| RE-02 | PARTIAL | D2,B2,H1 | Trace every reservation/lock and parallel request ordering; re-evaluate late and duplicate consent results. D8: MediaBatchRuntime and AnalysisLane ownership read; full caller/runtime verification pending. |
+| RE-01 | PARTIAL | D2,D3,B2,B3,H1 | Review all journal transitions and verify recovery chain, not solely source guards. J: exact journal transition and returned fingerprint owners read; fresh native recovery remains pending. |
+| RE-02 | PARTIAL | D2,B2,H1 | Trace every reservation/lock and parallel request ordering; re-evaluate late and duplicate consent results. D8: MediaBatchRuntime and AnalysisLane ownership read; full caller/runtime verification pending. J-TEST-01: visit-token and progress identity policy checked; native concurrency remains pending. |
 | RE-03 | PARTIAL | D2,D3,H1 | Complete error-state review including permanent Room/provider faults, permission loss and partial completion. D6: confirmed misleading Burst outcome count, G-UX-02 pending approval. G-UX-02 exact-blob isolated safety and outcome checks PASS; native failure/recovery verification remains pending. |
 | RE-04 | PARTIAL | D2,D3,H1 | Complete cancellation propagation and safe noncancellable cleanup review. |
 | RE-05 | PARTIAL | D2,D3,H1 | Inspect complete coroutine ownership, scopes and dispatcher call chains. |
@@ -80,7 +80,7 @@ Counts: PASS=1, PARTIAL=103, NE=14, NA=4, FAIL=0, NR=0, EX=0. 122 unique rows, 6
 | SE-02 | PARTIAL | D1,D3,H1,B2 | Manager access is optional and previously approved for a specific provider restriction; review every use and revoke path. D8: scoped grant and current snapshot epoch source reviewed; native revoke/manager/limited combinations pending. |
 | SE-03 | PARTIAL | D2,D3,B2,H1 | Trace exact local review/Android approval, live grant and capability checks across move/trash/date/burst. |
 | SE-04 | PARTIAL | D1,D2,B3 | Launcher is exported, service and receiver private; inspect all launcher intents, runtime grants and merged component inventory. |
-| SE-05 | PARTIAL | D2,D3,H1 | Bounded configuration and SVG parsing, canonical URI and filename policies; complete malicious-input coverage. |
+| SE-05 | PARTIAL | D2,D3,H1 | Bounded configuration and SVG parsing, canonical URI and filename policies; complete malicious-input coverage. J: XMP parser bounded input/events/depth and rejects DTD/entity refs; Android malformed input tests pending. |
 | SE-06 | PARTIAL | D1,D2,H1 | Backup exclusions and local data; check export/share/notification/log access and all data classes. |
 | SE-07 | NE | B1,B3 | README documents private signing secrets; no complete current/history secret scan or key-access audit in this session. |
 | SE-08 | NA | D1,B3 | App runtime has no Internet permission; no application TLS endpoint. Build-time model integrity belongs to SE-14; reconsider if runtime networking introduced. |
@@ -106,7 +106,7 @@ Counts: PASS=1, PARTIAL=103, NE=14, NA=4, FAIL=0, NR=0, EX=0. 122 unique rows, 6
 | PF-09 | PASS | B3,D7,H | Optional R8/profile non-adoption proportionately justified; no quantified optimization benefit and no optimized-release claim; revisit on measured bottleneck. |
 | PF-10 | NE | D1,H1 | Offline/privacy constraints intentional; no field telemetry requirement by default; determine useful privacy-preserving evidence. |
 | QA-01 | PARTIAL | B2,B3,H1 | 218 JVM, 74 regular native and repair/recovery lanes verified; cross-check coverage by risk/invariant and test definitions. |
-| QA-02 | PARTIAL | B2,H1 | Core/DAO tests exist; inspect all behavior and failure assertions against applicable criteria. H/I exact-blob isolated math/policy probes PASS; complete integrated suite and remaining owners pending. |
+| QA-02 | PARTIAL | B2,H1 | Core/DAO tests exist; inspect all behavior and failure assertions against applicable criteria. H/I exact-blob isolated math/policy probes PASS; complete integrated suite and remaining owners pending. J-TEST-01 isolated exact-blob Kotlin 89140 cases; app suite not executed. |
 | QA-03 | PARTIAL | B2,B3,H1 | Actual provider and Room boundaries exercised; check remaining API/permission/import/upgrade combinations. |
 | QA-04 | PARTIAL | B2,V1,H1 | Native journey evidence and all prior chains exist; independently reconcile every route/state and test method identity. |
 | QA-05 | PARTIAL | B2,H1 | Exact test inventory, motion qualification and bounded recovery; verify deterministic concurrency/time assertions and retries. |
@@ -122,7 +122,7 @@ Counts: PASS=1, PARTIAL=103, NE=14, NA=4, FAIL=0, NR=0, EX=0. 122 unique rows, 6
 | UX-06 | NE | V1,H1 | Need complete first-use and denied/limited-state usability assessment; no automatic onboarding proposal. |
 | UX-07 | PARTIAL | D2,B2,H1 | Explicit exact consent and review; inspect all app and native explanation/cancel/deny states. |
 | VI-01 | PARTIAL | D1,V1 | Shared Material3 theme roles verified in source, five relevant actual frames; all components and modes still need review. |
-| VI-02 | PARTIAL | D1,V1 | Semantic error/Keep/storage roles; inspect actual composited color and state cues on all surfaces. |
+| VI-02 | PARTIAL | D1,V1 | Semantic error/Keep/storage roles; inspect actual composited color and state cues on all surfaces. J-COLOR-01: 96 declared theme combinations pass 4.5:1; no runtime compositing claim. |
 | VI-03 | PARTIAL | V1,H1 | Observed typography hierarchy; measure actual rendered contrast and scaling across all states. |
 | VI-04 | PARTIAL | V1,H1 | Observed coherent Home/Sort/Review spacing; complete all screens, long labels and adaptive variants. |
 | VI-05 | PARTIAL | D4,V1 | Material and custom Compose controls; verify parity of feedback and semantics for all custom controls. |
@@ -133,7 +133,7 @@ Counts: PASS=1, PARTIAL=103, NE=14, NA=4, FAIL=0, NR=0, EX=0. 122 unique rows, 6
 | VI-10 | NA | D1,H1 | Fixed approved violet identity, no dynamic-color requirement; assess contrast under VI-02/AC-02 rather than force adoption. |
 | VI-11 | PARTIAL | V1,D3,B2 | Neutral photo stage, bounded preview, actual viewport gates; review all image/video/error states and asset rendering. |
 | IN-01 | PARTIAL | D4,V1,B2 | Motion/native evidence and feedback controls exist; complete response, cancellation and repeated-input review. |
-| IN-02 | PARTIAL | D4,V1 | Selection/focus semantics and visual affordances present in inspected owners; evaluate all interactive states. |
+| IN-02 | PARTIAL | D4,V1 | Selection/focus semantics and visual affordances present in inspected owners; evaluate all interactive states. J-TEST-01: pair policy cases PASS; actual pointer/focus/scroll acceptance remains pending. |
 | IN-03 | PARTIAL | D2,V1,H1 | Unknown/failure distinct in Room and provider; complete actual loading/empty/error/success states. D6: confirmed Burst outcome partition defect, G-UX-02 pending approval. G-UX-02 isolated outcome partition checks PASS; native verification pending. I direct comparison stage/Review availability source inspected; candidate UI checks pending. |
 | IN-04 | PARTIAL | D2,B2,H1 | Exact identity, no swipe mutation, review and platform consent; complete all destructive and local correction actions. |
 | IN-05 | PARTIAL | V1,H1 | Photo sheet and review captured; inspect all dialogs, snackbars, messages, progress and focus. |
@@ -143,10 +143,10 @@ Counts: PASS=1, PARTIAL=103, NE=14, NA=4, FAIL=0, NR=0, EX=0. 122 unique rows, 6
 | IN-09 | PARTIAL | H1,B2 | Predictive back documented; verify actual current platform interactions and edge gestures across routes. |
 | IN-10 | PARTIAL | B2,V1,D4 | Native calibration and release, actual launch frames; preserve intentional no-crossfade A/B and direct gesture. D8/H-TEST-02: 64080 isolated policy samples PASS; actual candidate gesture/frame verification pending. |
 | IN-11 | PARTIAL | H1,D4 | Existing haptic choices documented; inspect triggers, cancellation, system settings and repetitive actions. |
-| IN-12 | PARTIAL | D1,B2,H1 | Scoped/special grants and recovery evidence; inspect all permission entry points and actual explanations. |
+| IN-12 | PARTIAL | D1,B2,H1 | Scoped/special grants and recovery evidence; inspect all permission entry points and actual explanations. J-TEST-01: activity-local visit tokens invalidated on access or relevant route changes; actual native consent still pending. |
 | IN-13 | PARTIAL | V1,D4 | Photo-first layout and frequent controls observed; assess reach, touch geometry, keyboard and landscape. |
 | AC-01 | PARTIAL | D4,H1 | 48dp targets documented; prior calendar 42dp rows not automatically a failure; measure actual hit rectangles including spacing. |
-| AC-02 | PARTIAL | V1,H1 | Known V237-01 low transient launch system-bar contrast reconfirmed visually; composited text contrast sweep and causal ownership still open. |
+| AC-02 | PARTIAL | V1,H1 | Known V237-01 low transient launch system-bar contrast reconfirmed visually; composited text contrast sweep and causal ownership still open. J-COLOR-01: opaque theme roles/surfaces pass static ratios; V237-01 and actual rendered contrast still open. |
 | AC-03 | PARTIAL | V1,D1 | Semantic colors and visible selection; verify state indicators, borders and chart legends independently of color. |
 | AC-04 | PARTIAL | B2,D4 | Large-text viewport lane passed; full font-scale and clipping review beyond sort viewports remains. |
 | AC-05 | PARTIAL | D4 | Content descriptions, state descriptions, custom actions present; full semantics tree and duplicate-name audit pending. |
@@ -399,8 +399,8 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `core/RepairInventoryIdentity.kt` | `8e3957e8676dfb7c5da9bcd783ed578c838b2f02` | H1-ONLY | Independent A2 semantic review pending |
 | `core/RepairMutationPolicy.kt` | `5e7e7f7f677523cabb7a195f96be78569a7e6dfa` | H1-ONLY | Independent A2 semantic review pending |
 | `core/RepairRecoveryPolicy.kt` | `cab0b6cc00fe896881704291f4fa1d0839929454` | H1-ONLY | Independent A2 semantic review pending |
-| `core/RepairReindexEvidence.kt` | `e87cc8f97c4bf91f202a526b4800acae93ee7709` | H1-ONLY | Independent A2 semantic review pending |
-| `core/RepairRenameEvidence.kt` | `ec894a0d6a3624a5ee7f6041d9cbe3a951c6198b` | H1-ONLY | Independent A2 semantic review pending |
+| `core/RepairReindexEvidence.kt` | `e87cc8f97c4bf91f202a526b4800acae93ee7709` | FULL-J | Complete text read at J; semantic scope recorded below |
+| `core/RepairRenameEvidence.kt` | `ec894a0d6a3624a5ee7f6041d9cbe3a951c6198b` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `core/RepairTimestampEvidence.kt` | `8531006b60a72e56a1948970d7daf8bde1eec0f6` | H1-ONLY | Independent A2 semantic review pending |
 | `core/SimilarityGrouping.kt` | `a8637d736754b3268099fcdfe8b93f8becc3d949` | FULL-I | Remaining caller/runtime checks per criterion |
 | `core/SortScope.kt` | `a005b19ba24bef5267c49a7257ff2fc8d50e0ece` | FULL-H | Remaining caller/runtime checks per criterion |
@@ -412,8 +412,8 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `data/BurstGroups.kt` | `0cdb331d23c1e2c26eddafed12f7750d6bfd2625` | FULL-I | Remaining caller/runtime checks per criterion |
 | `data/ComparisonAnalysis.kt` | `65ea6c43fedc73034dce53413d0d54d9ffe7569e` | TARGETED-H | Complete semantic review outside recorded slices |
 | `data/DatabaseMigrations.kt` | `16fcc21d1ad2612c8acc211f7458ef0a5e0a60e4` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
-| `data/DateRepairIndexRefresh.kt` | `7676df2f5fe1a25972147df69e40f8e979480e69` | H1-ONLY | Independent A2 semantic review pending |
-| `data/DateRepairReader.kt` | `2b42557195e5273bb6a8f0ddb5cbf5b25d260202` | H1-ONLY | Independent A2 semantic review pending |
+| `data/DateRepairIndexRefresh.kt` | `7676df2f5fe1a25972147df69e40f8e979480e69` | FULL-J | Complete text read at J; semantic scope recorded below |
+| `data/DateRepairReader.kt` | `2b42557195e5273bb6a8f0ddb5cbf5b25d260202` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `data/DecisionJournal.kt` | `90c6cdbb9990c4c4ae984e009ff812386c5cb8fb` | FULL-H | Remaining caller/runtime checks per criterion |
 | `data/DuplicateDateEvidence.kt` | `9a7c195e7389319d3dcae528fabe68a3b994b15c` | FULL-I | Remaining caller/runtime checks per criterion |
 | `data/DuplicateFolders.kt` | `0c4d20e3347fb09ea9fa616ab355ca44e870ebd0` | H1-ONLY | Independent A2 semantic review pending |
@@ -427,24 +427,24 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `data/OrganizerConfig.kt` | `8a3015369a9aa37328ad8102f0bebed65e008759` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `data/PhotoDifferenceReader.kt` | `e7c17003de2784b77b12f7420310d8611cd48302` | FULL-H | Remaining caller/runtime checks per criterion |
 | `data/PreviewDecoders.kt` | `2132bc5d8481a129ad7712a27196b11b090347d7` | TARGETED-H | Complete semantic review outside recorded slices |
-| `data/RepairAndroidPort.kt` | `b752e49460c68f41a6caf2646c9fa326e6fce53d` | H1-ONLY | Independent A2 semantic review pending |
-| `data/RepairBatchProgress.kt` | `29e1348662dc1a519b878695aed35131709ae4fb` | H1-ONLY | Independent A2 semantic review pending |
+| `data/RepairAndroidPort.kt` | `b752e49460c68f41a6caf2646c9fa326e6fce53d` | TARGETED-J | Selected visible source slices read in J; complete review not claimed |
+| `data/RepairBatchProgress.kt` | `29e1348662dc1a519b878695aed35131709ae4fb` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `data/RepairBurstOutcome.kt` | `5369ebf8328fa5c5cc32605c2ee99065ccce45d5` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `data/RepairConsentCoordinator.kt` | `8d0aee95eaf3a6e44861931b319fff0bd05c6b90` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `data/RepairConsentLifecycle.kt` | `a8cd84c0bcb9848d2dc7e14493bf1e53097d31d2` | H1-ONLY | Independent A2 semantic review pending |
 | `data/RepairDateBatchOutcome.kt` | `84ef3b16980cb68e3ad092d5b5cc2ed51bacbf49` | H1-ONLY | Independent A2 semantic review pending |
 | `data/RepairDescriptorTimestampWriter.kt` | `3aa16a6980540648d1993fe847600b09ae3fe4a5` | H1-ONLY | Independent A2 semantic review pending |
-| `data/RepairEvidenceReader.kt` | `bd27f292f83447f03621b60c8c97730b709642bc` | H1-ONLY | Independent A2 semantic review pending |
-| `data/RepairInventoryReader.kt` | `7b3184a8b15a062e46a1a2fbcd69abd7a995ac60` | H1-ONLY | Independent A2 semantic review pending |
-| `data/RepairJournalEntry.kt` | `7e770ab58d77b07793603aaec5627761609a1adc` | H1-ONLY | Independent A2 semantic review pending |
+| `data/RepairEvidenceReader.kt` | `bd27f292f83447f03621b60c8c97730b709642bc` | TARGETED-J | Selected visible source slices read in J; complete review not claimed |
+| `data/RepairInventoryReader.kt` | `7b3184a8b15a062e46a1a2fbcd69abd7a995ac60` | FULL-J | Complete text read at J; semantic scope recorded below |
+| `data/RepairJournalEntry.kt` | `7e770ab58d77b07793603aaec5627761609a1adc` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `data/RepairOperationHistory.kt` | `b52910f2a6a9f284e1800cee17f96d56ffff3883` | H1-ONLY | Independent A2 semantic review pending |
-| `data/RepairReindexMetadata.kt` | `76ade7cb87dc5e73a56ec7b625a90755ba8265b2` | H1-ONLY | Independent A2 semantic review pending |
+| `data/RepairReindexMetadata.kt` | `76ade7cb87dc5e73a56ec7b625a90755ba8265b2` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `data/RoomRecovery.kt` | `f22737275091d974badfb3b920a1a1dc9791d55a` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `data/SimilarityCache.kt` | `4718df6a6269e167927dfbf5dd46233021599746` | FULL-H | Remaining caller/runtime checks per criterion |
 | `data/SimilarityScanner.kt` | `fb602b5a57acbd417fa92211f2e65a1533a3fbd1` | TARGETED-H | Complete semantic review outside recorded slices |
 | `data/StorageAccounting.kt` | `aba9eef602fe7e89f98535d83a43acbf3a2e0ce3` | H1-ONLY | Independent A2 semantic review pending |
 | `data/StorageUsage.kt` | `8ae211772b5894d0d63798043681c581e18d90ea` | H1-ONLY | Independent A2 semantic review pending |
-| `data/XmpDateHints.kt` | `a2f858cea61e7276560d07580e4e7b1a467dbdfc` | H1-ONLY | Independent A2 semantic review pending |
+| `data/XmpDateHints.kt` | `a2f858cea61e7276560d07580e4e7b1a467dbdfc` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/AlbumPreviewScreen.kt` | `2f6b0444edb0cfdd1d47827659951e340bd5e030` | TARGETED-H | Complete semantic review outside recorded slices |
 | `ui/BurstUngroupDialog.kt` | `830f4dde005a33b273016888699d44cd700a02e1` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/CalendarRangeDialog.kt` | `fab3b8e17f23ba59606bcd98ae4b162b43957ea2` | H1-ONLY | Independent A2 semantic review pending |
@@ -452,7 +452,7 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `ui/ComparisonActions.kt` | `4e8d24a039f77ea15c02e058be6146bbd71be6cc` | FULL-I | Remaining caller/runtime checks per criterion |
 | `ui/ConfigTransferDialog.kt` | `3b2d983cc2aabb3d0a996dbf598421b3f6cedc1c` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/DateRepairScreen.kt` | `169501856a57020fabda1e6f2d9bbefeadd867a6` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/DateRepairSession.kt` | `621385229be8c2e732f9579beca4da1637c89f0f` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/DateRepairSession.kt` | `621385229be8c2e732f9579beca4da1637c89f0f` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/DuplicateFolderDecisionDialog.kt` | `5cee1382c4530f6e86b1bb244deaebc4f48f6ef5` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/DuplicateKeepPlanDialog.kt` | `483dd9bf0f4511b35855e6c570fff8e88a53c70e` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/FolderPicker.kt` | `0c7737fcfc8569d3e4c577e7028e0c79757ef2c8` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
@@ -465,23 +465,23 @@ Pinned all 103 production .kt blob SHAs. FULL-H = full source text read in H; TA
 | `ui/OrganizerTheme.kt` | `0f511a23159acc6443592f66ac2d85f8271cea33` | A2-REFERENCED | Reconcile earlier A2 evidence, complete uncovered paths |
 | `ui/OrganizerViewModel.kt` | `25b50c571f3de3d9e4b2b78ba9af0e6cc743ef7c` | TARGETED-H | Complete semantic review outside recorded slices |
 | `ui/OriginalPhoto.kt` | `1cc04346c407851514b636d3cef47337bb03fbd2` | FULL-H | Remaining caller/runtime checks per criterion |
-| `ui/PairOrderGeometry.kt` | `07403c62f07037260828e6ee3a4fdfbf5a314b21` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/PairReorder.kt` | `0c7fe5a8f95c0bfe932d4528b429cb10ae457e1f` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/PairOrderGeometry.kt` | `07403c62f07037260828e6ee3a4fdfbf5a314b21` | FULL-J | Complete text read at J; semantic scope recorded below |
+| `ui/PairReorder.kt` | `0c7fe5a8f95c0bfe932d4528b429cb10ae457e1f` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/PhotoGestures.kt` | `cd38b673988d7f3d90a1bd9024bfee211e1b2046` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/PhotoInfoSheet.kt` | `d7c3516d28c822496ff2acb7da842c1275ad8533` | TARGETED-H | Complete semantic review outside recorded slices |
 | `ui/PhotoWidgets.kt` | `1810db371f5f8d8c714c0b9900eba8e9b3839e33` | TARGETED-H | Complete semantic review outside recorded slices |
 | `ui/PreviewPresentation.kt` | `d8968b32f3a5ddf4c4d9e4ee53adcda9170a4537` | FULL-H | Remaining caller/runtime checks per criterion |
-| `ui/RepairActivityConsent.kt` | `0e8e18202fed5977cff56c9451c9f5a99a63a5de` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/RepairVisitFence.kt` | `72e99f68197830e8f05636e0799f98feda824531` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/RepairActivityConsent.kt` | `0e8e18202fed5977cff56c9451c9f5a99a63a5de` | FULL-J | Complete text read at J; semantic scope recorded below |
+| `ui/RepairVisitFence.kt` | `72e99f68197830e8f05636e0799f98feda824531` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/ReviewAvailability.kt` | `4d686052723ab0f256e59f65046c8923710ff7b6` | FULL-I | Remaining caller/runtime checks per criterion |
-| `ui/ReviewFilter.kt` | `c0eca89c350dd2831c72be1681ff9ec37c49718b` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/ReviewRangeSelection.kt` | `12f32a3ec77947cdf879543becb27c1dff735904` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/ReviewFilter.kt` | `c0eca89c350dd2831c72be1681ff9ec37c49718b` | FULL-J | Complete text read at J; semantic scope recorded below |
+| `ui/ReviewRangeSelection.kt` | `12f32a3ec77947cdf879543becb27c1dff735904` | TARGETED-J | Selected visible source slices read in J; complete review not claimed |
 | `ui/Screens.kt` | `77ab37ab0c803c8c657236ba1b2439e9a70981be` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/SimilaritySheet.kt` | `395ed03923a962fd731d31adffb3c5573228b4b1` | H1-ONLY | Independent A2 semantic review pending |
 | `ui/SortAlbumJumpDialog.kt` | `6e9a2d0762e1f2c4d7fe812a63dc2916ac9862aa` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/SortPresentation.kt` | `1229d128301abe0a5d76b2a6e21836e5f7edaf21` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/SortPresentation.kt` | `1229d128301abe0a5d76b2a6e21836e5f7edaf21` | TARGETED-J | Selected visible source slices read in J; complete review not claimed |
 | `ui/SourceAlbumSheet.kt` | `d8dbd6da26cc4444ad3fdc34809c75a09e128976` | H1-ONLY | Independent A2 semantic review pending |
-| `ui/StorageUsageHeader.kt` | `df4a032063dcf1770817fc70498e0c341d525b92` | H1-ONLY | Independent A2 semantic review pending |
+| `ui/StorageUsageHeader.kt` | `df4a032063dcf1770817fc70498e0c341d525b92` | FULL-J | Complete text read at J; semantic scope recorded below |
 | `ui/WorkflowPresentation.kt` | `c829de59ad46c221d1357117235af0c0e5228974` | FULL-I | Remaining caller/runtime checks per criterion |
 
 Current first unfinished milestone A2: complete remaining independent owners and applicable criterion × route/state coverage, accessibility, compatibility, performance and dependency evidence. Current checkout still DNS blocked; gradle/adb/SDK unavailable; no new native run, no release. Keep all existing historical visual inventory and exact candidate gates, no new proposals or changes without concrete findings. 
@@ -640,3 +640,100 @@ fun main() {
 ```
 
 A2 checkpoint I: 1/5 audit milestones, Phase 1/4. 9 additional complete source reads covering comparison/index/grouping, burst membership, date hints, local decisions, Review and presentation. I-TEST-01 isolated exact-blob PhotoSimilarity: 16000 Hamming-radius queries matched brute force, 2000 quantized vectors and 4 invalid cases PASS. H tests retained; complete actual probe source preserved in audit record. Owner matrix TARGETED-H=11, A2-REFERENCED=18, FULL-I=9, FULL-H=10, H1-ONLY=55; 103 exact owners, not full semantic coverage. Matrix PASS=4/PARTIAL=102/NE=12/NA=4/FAIL=0/NR=0/EX=0. No new justified source correction, no app code/CI/version/APK/release changes. All 3 implemented groups remain open for validation. Next A2 remaining direct semantic owners, accessibility/compatibility, resolved dependency graph and representative performance, then exact pre-CI gates. Checkout DNS blocked; Gradle/SDK/emulator unavailable. No user action required.
+
+
+## 2026-12-29 — A2 checkpoint J / repair, selection, theme and isolated policy checks
+
+**A2 OPEN — 1/5 milestones, Phase 1/4.** TARGETED-H=11, A2-REFERENCED=18, FULL-I=9, FULL-H=10, H1-ONLY=35, FULL-J=16, TARGETED-J=4. FULL-J means complete owner text independently read in J, not full cross-caller/Android certification. TARGETED-J denotes source output truncated or selected ranges only; no complete-owner claim. Older H/I inventory totals remain historical.
+
+### D8 — direct source evidence
+
+- `core/RepairReindexEvidence.kt`, `core/RepairRenameEvidence.kt`: versioned, length-prefixed UTF-16 fields distinguish null/empty/order/delimiters; sorted bounded directory, peer, metadata sets; returned generation must equal recorded generation; rename receipt canonical positive sorted IDs, disallows source ID. Receipt/digest is readback evidence, not consent. Quiet witness bounded by 20 pauses and five seconds, rejects absent observation and regressing clock. No claim OS quiescence from a digest alone.
+- `data/RepairInventoryReader.kt`: exact path, volume, incarnation, directory names and indexed rows checked separately; bounded 4096 names/rows and <=64 protected peers, reads peer evidence and source before/after, rejects mismatches. Underlying parent.list() allocates before size check; actual large-directory cost remains PF-05/06 evidence gap, not proven excessive. `RepairReindexMetadata.kt`: 15 exact columns, owner/publication check, matching file and rename-only name/title exception; <=128 tracked file reads; manager grant cannot restore revoked photo read. `RepairJournalEntry.kt`: monotonic row timestamps, valid plan, exact returned evidence/generation only on intended transitions; unknown/legacy/corrupt states cannot be promoted; PREPARED can be closed read-only; no journal is authorization. Targeted `RepairEvidenceReader.kt` and `RepairAndroidPort.kt` slices show require-original/direct hashes, stable stat/path/row and post-return observations, bounded reindex witness, write-ahead and one-attempt provider operations, recovery readbacks; full remaining source/caller review remains open.
+- `data/XmpDateHints.kt`: 64 KiB input, namespace-aware date-only claims, docdecl disabled, rejects DOCDECL and ENTITY_REF, <=2048 events/depth32, <=8 unique hints, bounded leaf strings, malformed original claim rejects instead of authorizing. `DateRepairReader.kt`: explicit scan scope before I/O, cancellation-aware loop, history queries chunked 400, protected-row queries chunked 200, original date evidence distinguished from filename/nonoriginal/mtime, stale/unavailable distinct, provider MIME only for potential correction, retriever/descriptor closed. Legacy `DateRepairIndexRefresh.kt` disabled strategy returns NOT_ELIGIBLE before provider work; don't conflate with active journaled provider repair. No new media mutation, location collection, permission, or metadata persistence.
+- `ui/DateRepairSession.kt`: exact scan identity and scope/access revisions, explicit approval consumed before native consent, no reusing old review, detached read-only draft only restores exact matching fresh rows, attempted outcomes removed, uncertain execution not reported as unattempted, oversized batch requires explicit selection reduction, stale callback fences. `RepairActivityConsent.kt`: unique unsaved activity result key, main thread, waits for STARTED, cancellation/destruction retires launcher; original/scoped authority remains separate. `RepairVisitFence.kt` and `data/RepairBatchProgress.kt` tested below.
+- `ui/ReviewFilter.kt`: metadata-only query and exact target/destination filter independent of media permission, archived unresolved excluded by default, unknown-size explicit and dates bounded; direct groups share same queue, not parallel authority. `PairOrderGeometry.kt`/ `PairReorder.kt`: stable pair IDs, reject stale layout, optimistic reorder reconciles Room emissions, external membership invalidation, handle/long-press distinction, cancellation drops draft, one save and stale callback fence. Targeted `ReviewRangeSelection.kt` and `SortPresentation.kt` slices show range based on initial selection and eligibility, actual classification/count precedence; no complete-owner promotion. `StorageUsageHeader.kt`: independent disk/media observations, denied/limited/failed/unknown distinctions, compact layout conditioned on access, width and font scale; separate textual legends and screenshot subset label, no speculation about category share. Native focus/geometry/lifecycle remains open.
+
+### J-TEST-01 — actual isolated Kotlin policy validation
+
+Exact current production blobs verified via git hash-object:
+- ui/PairOrderGeometry.kt `07403c62f07037260828e6ee3a4fdfbf5a314b21`
+- data/RepairBatchProgress.kt `29e1348662dc1a519b878695aed35131709ae4fb`
+- ui/RepairVisitFence.kt `72e99f68197830e8f05636e0799f98feda824531`
+
+Host kotlinc-jvm 1.9.0/JRE21. Command `kotlinc RepairVisitFence.kt RepairBatchProgress.kt PairOrderGeometry.kt Check.kt -include-runtime -d check.jar && java -jar check.jar`, exit 0. Output `J_POLICY_PASS pair=73840 progress=5300 visit=10000 seed=122`. Pair order sizes 1..40, 3 list offsets, all stable IDs and destinations, reversed slot iteration, stale/empty/non-finite layout refusals and invalid target; independent remove/insert reference. Progress: DATE/BURST, totals 1..50, all verified counts and stop states, current/stale attempt ID. Visit: 200 × 50 deterministic randomized access/route transitions; track independently expected epoch, verify all previously captured tokens and cross-instance rejection. These are grouped cases with multiple assertions, not 89140 new Gradle test methods. No actual Android permission, provider or gesture input executed. Test-only temporary source preserved below.
+
+```kotlin
+package com.marios.swipephotocleaner.ui
+import com.marios.swipephotocleaner.data.*
+import kotlin.random.Random
+
+fun main() {
+    var pairCases=0; var progressCases=0; var visitCases=0
+    val random=Random(122)
+    for (n in 1..40) {
+        val order=(1L..n.toLong()).toList().shuffled(random)
+        for (start in listOf(0,3,11)) {
+            val slots=order.mapIndexed { i,id -> PairSlot(id,start+i,50f+i*100f) }
+            for (id in order) for (to in order.indices) {
+                val expected=order.filter{it!=id}.toMutableList().apply{add(to,id)}
+                check(movedPair(order,id,to)==expected)
+                check(retargetPairs(order,id,start,slots[to].center,slots.reversed())==PairRetarget(true,expected))
+                check(pairLayoutOffset(start+order.indexOf(id),order,id)==start)
+                pairCases++
+            }
+            for (id in order) {
+                check(retargetPairs(order,id,start,Float.NaN,slots)==PairRetarget(false,order))
+                check(retargetPairs(order,id,start,0f,slots.mapIndexed { i,s -> if(i==0)s.copy(id=-1)else s })==PairRetarget(false,order))
+                check(retargetPairs(order,id,start,0f,emptyList())==PairRetarget(false,order))
+                pairCases+=3
+            }
+        }
+        check(movedPair(order,-1,0)==order && movedPair(order,order.first(),n)==order)
+        pairCases++
+    }
+    for (kind in RepairBatchKind.entries) for (total in 1..50) for (v in 0..total) for (stopped in listOf(false,true)) {
+        val p=RepairBatchProgress("active",kind,total,v,stopped)
+        check(p.canStop==(!stopped && v<total))
+        check(p.requestStop("stale")==p && p.recordVerified("stale")==p)
+        check(p.requestStop("active")==p.copy(stopRequested=stopped || v<total))
+        val next=p.recordVerified("active")
+        check(next==p.copy(verified=minOf(v+1,total)))
+        check(next.recordVerified("stale")==next)
+        progressCases++
+    }
+    val routes=listOf("home","settings","dateRepair","sort","compare","review")
+    repeat(200) { trial ->
+        var access=trial%2==0
+        var epoch=0
+        var route="home"
+        val f=RepairVisitFence(access)
+        val old=mutableListOf<Pair<Int,Any>>()
+        repeat(50) {
+            if(random.nextBoolean()) {
+                val next=random.nextBoolean()
+                if(next!=access)epoch++
+                f.observeReadAccess(next);access=next
+            } else {
+                val next=routes.random(random)
+                if(next!=route && route in listOf("dateRepair","sort","compare"))epoch++
+                f.onRouteChange(route,next);route=next
+            }
+            val token=f.capture()
+            check((token!=null)==access)
+            if(token!=null){check(f.matches(token));old.add(epoch to token)}
+            check(!f.matches(null))
+            check(old.all{(e,t)->f.matches(t)==(access&&epoch==e)})
+            check(!RepairVisitFence(access).matches(token))
+            visitCases++
+        }
+    }
+    println("J_POLICY_PASS pair=$pairCases progress=$progressCases visit=$visitCases seed=122")
+}
+```
+
+### J-COLOR-01 — declared palette contrast
+
+Exact OrganizerTheme.kt blob `0f511a23159acc6443592f66ac2d85f8271cea33`. JS extracted explicit opaque sRGB hex colors plus Color.White from both lightColorScheme/darkColorScheme definitions and computed WCAG relative luminance (c <= .04045 ? c/12.92 : ((c+.055)/1.055)^2.4; weights .2126/.7152/.0722; ratio (Lmax+.05)/(Lmin+.05)). 13 conventional role pairings/theme: primary/secondary/tertiary and matching on-colors, respective container/on-colors, background/onBackground, surface/onSurface, surfaceVariant/onSurfaceVariant, error/onError and errorContainer/onErrorContainer, inverseSurface/inverseOnSurface and inversePrimary. Also 35 combinations/theme of onSurface/onSurfaceVariant/primary/error/tertiary against surface/background and five surfaceContainer levels. Some pairings overlap across the two sets; 96 evaluated comparisons, not 96 distinct actual UI states. Light conventional minimum onSurfaceVariant/surfaceVariant 5.661, expanded minimum tertiary/surfaceContainerHighest 5.141. Dark conventional minimum inversePrimary/inverseSurface 6.241, expanded minimum onSurfaceVariant/surfaceContainerHighest 6.947. All 96 >=4.5. AC-02 and VI-02 remain PARTIAL because actual text alpha, disabled states, photos/scrims, custom roles, system bar transitions (V237-01), focus and all real composited combinations have not been independently measured. No visual change proposed.
+
+A2 checkpoint J: 1/5 audit milestones, Phase 1/4. Sixteen additional complete owner texts and four targeted source slices reviewed; owner inventory TARGETED-H=11, A2-REFERENCED=18, FULL-I=9, FULL-H=10, H1-ONLY=35, FULL-J=16, TARGETED-J=4, 103 exact blob identities. J-TEST-01 isolated exact-blob Kotlin checks: 73840 pair reorder policy cases, 5300 progress/stop cases, 10000 visit-fence transitions (89140 total) PASS. J-COLOR-01 calculated 96 declared opaque theme role/surface contrast pairs, all >=4.5:1, minimum 5.141:1 light and 6.241:1 dark across combined pair sets; actual composited UI/accessibility not verified. Source review of read-only date scan, XMP bounds, journal/receipt evidence, native consent lifecycle, date selection, Review filters and pair gestures found no additional substantiated correction in inspected scope. All three groups remain open for validation. 122-ID matrix unchanged PASS=4/PARTIAL=102/NE=12/NA=4/FAIL=0/NR=0/EX=0. No new app code, tests, CI, version, APK or release changes. Checkout/Gradle/SDK/emulator unavailable. Next A2 remaining independent owners, actual accessibility/compatibility, resolved dependency graph and representative performance, then exact pre-CI gates. No user action required.
