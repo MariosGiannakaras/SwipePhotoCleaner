@@ -1,0 +1,21 @@
+name: Audit resolved Maven advisories
+on:
+  push:
+    branches: [ci-audit-advisory]
+permissions:
+  contents: read
+concurrency:
+  group: spc-audit-advisory
+  cancel-in-progress: false
+jobs:
+  lookup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify local lookup contracts
+        run: python3 tools/audit-resolved-advisories.py --self-test
+      - name: Query public OSV database for exact resolved coordinates
+        run: python3 tools/audit-resolved-advisories.py tools/audit-resolved-inventory.json
