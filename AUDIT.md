@@ -1,14 +1,18 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-DATE_REPAIR_ACCEPTANCE: VERIFIED
-BURST_UNGROUP_ACCEPTANCE: VERIFIED
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+DATE_REPAIR_ACCEPTANCE: PENDING
+BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
+
+## 2026-12-29 — A2 checkpoint B / G-SEC-01 active, release gate PENDING
+
+New independent finding A2-SEC-01: mutable first-level GitHub Actions references in the signed release trust chain. Narrow G-SEC-01 source correction pins 15 references to exactly the same four upstream SHAs resolved by all nine #299 required jobs and #31; full reference inventory/reverse-equivalence checks pass. No other workflow change or app behavior, permissions, signing keys, tests or version changes. [Independent matrix, causal evidence and validation requirements](docs/whole-app-standards-review-2026-12-29.md). New candidate audit gate is PENDING above (AUDITED_SOURCE_COMMIT still identifies last historical audited source, not a new sign-off). Release-specific v0.1.26 PASS remains immutable below. No new execution; G-SEC-01 remains open until required candidate validation and whole-app gate. No dispatch or release.
 
 ## 2026-12-29 — new independent standards audit IN PROGRESS (not release-specific PASS)
 
