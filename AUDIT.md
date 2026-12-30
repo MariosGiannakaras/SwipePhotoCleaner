@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-30 — A2 checkpoint AW / corrected integrated validation dispatched
+
+Phase 2/4 — integrated native and visual validation, 1/5 audit milestones. Checkpoint AW: exact corrected candidate caa6ba443a5a95e9c1ed407950e1e5ba4edbe3a8 deliberately advanced on ci-emulator and actual run 52697774130 verified (in_progress/pending). AV terminal 10/11 required PASS, Burst full actual UI acceptance PASS; sole failure obsolete host assertion corrected. Eight exact local provisioning tests PASS, full-source workflow assertion checks PASS; complete checkout/SDK unavailable locally. No product/workflow changes since f7a66e6; all current exact-source validation gates retained. Matrix 54 PASS/61 PARTIAL/2 NE/5 NA. No release ref advance, signing or distributed APK. No owner action.
+
 ## 2026-12-30 — A2 checkpoint AV / terminal Burst acceptance and corrected host preflight
 
 Phase 1/4 — corrective pre-CI complete within available environment, 1/5 audit milestones. Checkpoint AV: exact run 52660693838 on f7a66e6 terminal FAILURE, 10/11 required PASS; optional targeted JVM intentionally skipped. Burst exact native method and full MainActivity review/consent/rename/reopen acceptance PASS, prior missing-list failure not reproduced after observer refresh; no product defect or exact prior cause established. Primary only FAIL in obsolete host assertion (fixed 7bac32d); actual 218 JVM/42 native NOT_RUN. All eight real local provisioning unit tests executed on Git-hash verified exact corrected Python and unchanged shell scripts PASS; workflow assertion previously independently checked against full exact connector source and six focused excerpt cases. Full checkout still fails DNS (exit128), no local Gradle/adb. Current product/workflow/test APK source unchanged from f7a66e6; only host test and docs delta. Matrix 54 PASS/61 PARTIAL/2 NE/5 NA. No release or user action. Ready for one consolidated exact-source validation after terminal previous run.
