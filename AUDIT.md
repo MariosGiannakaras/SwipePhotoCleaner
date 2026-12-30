@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-30 — A2 checkpoint AX / integrated PASS and confirmed editor accessibility finding
+
+Phase 3/4 — independent post-CI audit, 1/5 audit milestones. Checkpoint AX: actual 52697774130 exact caa6ba443a5a95e9c1ed407950e1e5ba4edbe3a8 terminal SUCCESS, all 11 required jobs PASS, optional targeted JVM intentionally skipped. 218/218 JVM, 74/74 regular native, 8/8 older API methods, all recovery/viewport/repair gates PASS; 329 complete capture marker pairs, two current editor captures directly visually inspected (prior T1 329 historical candidate reviewed). Actual build graph 117 matches isolated zero-match OSV trial, 142/137 runtime unchanged; five previously implemented correction groups scoped validated, G-SEC-03 closed. AP actual keyboard Tab/Shift+Tab PASS, calendar sampled native bounds 48x48dp (no change justified). A2-UX-03/SPC-09 confirmed missing switch label association and inactive label touch, AC-05 FAIL. G-UX-03 proposal only, explicit approval required; annotated actual-image comparison at docs/audit-mockups/03-G-UX-03-pair-source-switch.svg. Matrix 56 PASS/60 PARTIAL/1 FAIL/5 NA, zero NE. No product change, release/signing PENDING. Independent work continues; owner action only approve/reject/modify G-UX-03.
+
 ## 2026-12-30 — A2 checkpoint AW / corrected integrated validation dispatched
 
 Phase 2/4 — integrated native and visual validation, 1/5 audit milestones. Checkpoint AW: exact corrected candidate caa6ba443a5a95e9c1ed407950e1e5ba4edbe3a8 deliberately advanced on ci-emulator and actual run 52697774130 verified (in_progress/pending). AV terminal 10/11 required PASS, Burst full actual UI acceptance PASS; sole failure obsolete host assertion corrected. Eight exact local provisioning tests PASS, full-source workflow assertion checks PASS; complete checkout/SDK unavailable locally. No product/workflow changes since f7a66e6; all current exact-source validation gates retained. Matrix 54 PASS/61 PARTIAL/2 NE/5 NA. No release ref advance, signing or distributed APK. No owner action.
