@@ -6636,6 +6636,30 @@ class MediaStoreDeviceTest {
                 awaitText("0:01 / 0:01")
                 clickNavigateBack(device)
                 assertNotNull(device.wait(Until.findObject(By.desc("Video thumbnail")), 12_000))
+                // Repeated actual VideoView mount/release, separate from the
+                // original playback/restore screenshot contract. Record bounded
+                // process-level observations, never claim that a PSS delta proves
+                // or disproves a leak. The same fixture must stay unmodified.
+                fun videoResourceSample(): String {
+                    val memory = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+                    val fds = java.io.File("/proc/self/fd").list()?.size ?: -1
+                    return "${memory.totalPss}:$fds"
+                }
+                val videoSamples = mutableListOf(videoResourceSample())
+                repeat(4) {
+                    val open = requireNotNull(device.wait(Until.findObject(By.textStartsWith("Play video")), 20_000))
+                    open.click()
+                    awaitText("Video preview")
+                    awaitNativeAction(device, "videoPlayPause", "Play", enabled = true, minTargetDp = 48)
+                    clickNavigateBack(device)
+                    assertNotNull(device.wait(Until.findObject(By.desc("Video thumbnail")), 12_000))
+                    assertTrue(device.wait(Until.gone(By.res("videoStage")), 8_000))
+                    assertNull(dao.pendingFor(video.toString()))
+                    videoSamples += videoResourceSample()
+                }
+                assertEquals(original[video], hash(video))
+                android.util.Log.i("SPC_A05_PERF", "AUDIT_VIDEO_CYCLES_PASS cycles=4 " +
+                    "samples_pss_kb_fds=${videoSamples.joinToString(",")}")
                 // Real horizontal swipe queues the exact video, then Undo
                 // restores it without changing any provider metadata or bytes.
                 val x1 = (device.displayWidth * .2f).toInt()

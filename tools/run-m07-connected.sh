@@ -54,6 +54,9 @@ cleanup() {
         grep -F "A05_PROVIDER_PASS" "$trace" > "$RUNNER_TEMP/spc-a05-performance.txt" || true
     fi
     echo "A05_PERFORMANCE_HOST_TRACE_END"
+    echo "AUDIT_RESOURCE_TRACE_BEGIN"
+    grep -E "SPC_A05_PERF.*AUDIT_(RESOURCE|VIDEO)_CYCLES_PASS " "$trace" || true
+    echo "AUDIT_RESOURCE_TRACE_END"
     # Synthetic A05 fixture only: retain exact provider outcome and bounded
     # row revision diagnostics, separate from the performance metric parser.
     echo "A05_DATE_REPAIR_FIXTURE_TRACE_BEGIN"
@@ -99,6 +102,16 @@ fi
 # not just the successful JUnit method or a repeated separate owned lane.
 if [[ "$result" == 0 && "$lane" == connected ]]; then
     python3 tools/check-d24-owned-trace.py both "$trace" || result=$?
+fi
+# Require the two new bounded resource observations only in the owning lane.
+if [[ "$result" == 0 && "$lane" == connected ]]; then
+    for marker in AUDIT_RESOURCE_CYCLES_PASS AUDIT_VIDEO_CYCLES_PASS; do
+        count="$(grep -Ec "SPC_A05_PERF.*${marker} " "$trace" || true)"
+        if [[ "$count" != 1 ]]; then
+            echo "AUDIT_RESOURCE_EVIDENCE_REFUSED marker=$marker count=$count"
+            result=1
+        fi
+    done
 fi
 # Retain exact conditional accessibility observations; presence is not a size/label verdict.
 if [[ "$result" == 0 && "$lane" == connected ]]; then

@@ -219,6 +219,8 @@ class MediaPerformanceDeviceTest {
                 "pss_before_kb=$pssBefore pss_after_kb=$pssAfter jpeg_bytes=${photo.size} " +
                 "single_sha256_ms=$hashMs verified_move_ms=$moveMs")
 
+            verifyRepeatedResourceUse(context, moved, original)
+
             val dateUri = create(49, 96, 96, false)
             dateFixture = dateUri
             verifyDateRepairProviderFixture(context, dateUri, catalog, ::digest)
@@ -231,6 +233,55 @@ class MediaPerformanceDeviceTest {
             owned.filterNot { it == dateFixture && MediaBatchRuntime.indexCompletionPending.value }
                 .forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
         }
+    }
+
+    /** Characterization only: exercise the real decoders and readable stream
+     * repeatedly, using exclusively the already-owned, verified moved JPEG.
+     * Sample after explicit disposal; no forced GC or arbitrary PSS threshold. */
+    private suspend fun verifyRepeatedResourceUse(
+        context: android.content.Context, photo: GalleryPhoto, original: ByteArray
+    ) {
+        val resolver = context.contentResolver
+        val expectedHash = original.joinToString("") { "%02x".format(it) }
+        var maximumAllocation = 0
+        suspend fun cycle(index: Int) {
+            val maxSide = listOf(128, 512, 1024)[index % 3]
+            val bitmap = decodeStillPreview(resolver, photo.uri, photo.name, maxSide)
+            try {
+                assertTrue(bitmap.width in 1..maxSide && bitmap.height in 1..maxSide)
+                maximumAllocation = maxOf(maximumAllocation, bitmap.allocationByteCount)
+            } finally { bitmap.recycle() }
+            val frame = requireNotNull(com.marios.swipephotocleaner.ui.decodeOriginal(
+                resolver, photo, androidx.compose.ui.unit.IntSize(1080, 2400),
+                if (index % 2 == 0) 1f else 3f, androidx.compose.ui.geometry.Offset.Zero,
+                detail = index % 2 != 0))
+            try {
+                assertEquals(frame.region.width, frame.bitmap.width)
+                assertEquals(frame.region.height, frame.bitmap.height)
+                assertTrue(frame.bitmap.width.toLong() * frame.bitmap.height <=
+                    com.marios.swipephotocleaner.core.PhotoDecodeGeometry.MAX_OUTPUT_PIXELS)
+                maximumAllocation = maxOf(maximumAllocation, frame.bitmap.allocationByteCount)
+            } finally { frame.bitmap.recycle() }
+            assertEquals(expectedHash, hashReadableMediaView(resolver, photo.uri))
+        }
+        fun sample(): String {
+            val pss = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.totalPss
+            val runtime = Runtime.getRuntime()
+            val fds = java.io.File("/proc/self/fd").list()?.size ?: -1
+            return listOf(pss.toLong(), runtime.totalMemory() - runtime.freeMemory(),
+                Debug.getNativeHeapAllocatedSize(), fds.toLong()).joinToString(":")
+        }
+        repeat(2) { cycle(it) } // warm-up, separate from the measured cycles
+        val samples = mutableListOf(sample())
+        val start = SystemClock.elapsedRealtime()
+        repeat(4) { batch ->
+            repeat(6) { cycle(batch * 6 + it) }
+            samples += sample()
+        }
+        Log.i("SPC_A05_PERF", "AUDIT_RESOURCE_CYCLES_PASS cycles=24 warmup=2 " +
+            "still=26 original=26 digests=26 max_bitmap_bytes=$maximumAllocation " +
+            "elapsed_ms=${SystemClock.elapsedRealtime() - start} " +
+            "samples_pss_kb_java_bytes_native_bytes_fds=${samples.joinToString(",")}")
     }
 
     /** Exercise Android's actual XML parser and the production assessment
