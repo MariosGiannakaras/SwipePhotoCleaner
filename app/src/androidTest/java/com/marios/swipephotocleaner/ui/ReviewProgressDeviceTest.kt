@@ -1,5 +1,9 @@
 package com.marios.swipephotocleaner.ui
 
+import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import com.marios.swipephotocleaner.data.freshNativeRoot
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -63,6 +67,75 @@ class ReviewProgressDeviceTest {
                     onStopMove = { id -> stopCalls += id; stopRequested.value = true })
             }
         }
+        // Native accessibility observations, not a TalkBack speech oracle.
+        // Observe a bounded event window without replacing the global listener
+        // or changing enabled accessibility services. Keep only synthetic counts.
+        val observations = mutableListOf<String>()
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val appPackage = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+        fun observeStatus(step: String, label: String, change: () -> Unit) {
+            var events = 0
+            var contentChanges = 0
+            var explicitAnnouncements = 0
+            var labelEvents = 0
+            var liveSourceEvents = 0
+            var sourceUnavailable = 0
+            var capped = false
+            compose.waitForIdle()
+            try {
+                automation.executeAndWaitForEvent(Runnable { change() }, { event ->
+                    if (event.packageName?.toString() == appPackage) {
+                        events++
+                        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) contentChanges++
+                        if (event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT) explicitAnnouncements++
+                        var related = event.text.any { it?.toString() == label } ||
+                            event.contentDescription?.toString() == label
+                        val source = runCatching { event.source }.getOrNull()
+                        if (source == null) sourceUnavailable++ else try {
+                            related = related || source.text?.toString() == label ||
+                                source.contentDescription?.toString() == label
+                            if (related && source.liveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE)
+                                liveSourceEvents++
+                        } finally { source.recycle() }
+                        if (related) labelEvents++
+                    }
+                    capped = events >= 128
+                    capped
+                }, 1800L).recycle()
+            } catch (_: java.util.concurrent.TimeoutException) {
+                // A fixed observation window expiring is expected. Zero events
+                // is evidence to interpret, never a successful announcement.
+            }
+            compose.waitForIdle()
+            compose.onNodeWithText(label).assertExists()
+            val root = freshNativeRoot(automation)
+            var visited = 0
+            var matches = 0
+            var directLive = 0
+            var ancestorLive = 0
+            fun visit(node: AccessibilityNodeInfo, inherited: Boolean) {
+                if (visited++ >= 300) return
+                val live = node.liveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE
+                if (node.isVisibleToUser && (node.text?.toString() == label ||
+                        node.contentDescription?.toString() == label)) {
+                    matches++
+                    if (live) directLive++
+                    if (inherited) ancestorLive++
+                }
+                for (i in 0 until node.childCount) {
+                    if (visited >= 300) break
+                    val child = node.getChild(i) ?: continue
+                    try { visit(child, inherited || live) } finally { child.recycle() }
+                }
+            }
+            val rootPresent = root?.packageName?.toString() == appPackage
+            if (root != null) try {
+                if (rootPresent) visit(root, false)
+            } finally { root.recycle() }
+            observations += "$step:$rootPresent:$matches:$directLive:$ancestorLive:$events:" +
+                "$contentChanges:$explicitAnnouncements:$labelEvents:$liveSourceEvents:$sourceUnavailable:$capped"
+        }
+
         compose.onNodeWithTag("reviewBatchProgress").assertExists()
         val bounds = compose.onNodeWithTag("reviewBatchProgress").fetchSemanticsNode().boundsInRoot
         fun assertRunning(checked: Int, verified: Int) {
@@ -83,7 +156,9 @@ class ReviewProgressDeviceTest {
             selected.value = pending.value.map { it.photoUri }.toSet()
         }
         assertRunning(1143, 1143)
-        compose.runOnIdle { receipt.value = receipt.value.copy(processed = 1346, verified = 1346) }
+        observeStatus("progress", "90%") {
+            compose.runOnIdle { receipt.value = receipt.value.copy(processed = 1346, verified = 1346) }
+        }
         assertRunning(1346, 1346)
         compose.onNodeWithText("90%").assertExists()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -105,13 +180,15 @@ class ReviewProgressDeviceTest {
         compose.onNodeWithTag("reviewExecute:move").assertIsNotEnabled()
         compose.waitForIdle()
         device.executeShellCommand("screencap -p $dir/review-other-batch-progress.png")
-        compose.runOnIdle {
-            assertEquals(0, calls)
-            reviewPath.value = null
-            reviewTrash.value = true
-            pending.value = listOf(row(1, "failed", "System verification failed"))
-            selected.value = setOf(pending.value.single().photoUri)
-            receipt.value = receipt.value.copy(processed = 1488, verified = 1487, status = "completed")
+        observeStatus("partial", "Last operation needs review") {
+            compose.runOnIdle {
+                assertEquals(0, calls)
+                reviewPath.value = null
+                reviewTrash.value = true
+                pending.value = listOf(row(1, "failed", "System verification failed"))
+                selected.value = setOf(pending.value.single().photoUri)
+                receipt.value = receipt.value.copy(processed = 1488, verified = 1487, status = "completed")
+            }
         }
         compose.onNodeWithTag("reviewBatchProgress").assertDoesNotExist()
         compose.onNodeWithTag("reviewGrid").assertExists()
@@ -192,9 +269,11 @@ class ReviewProgressDeviceTest {
         compose.onNodeWithText("Stopping after current item…").assertExists()
         compose.waitForIdle()
         device.executeShellCommand("screencap -p $dir/review-move-stopping.png")
-        compose.runOnIdle {
-            receipt.value = receipt.value.copy(status = "stopped")
-            stopRequested.value = false
+        observeStatus("stopped", "Last move stopped") {
+            compose.runOnIdle {
+                receipt.value = receipt.value.copy(status = "stopped")
+                stopRequested.value = false
+            }
         }
         compose.onNodeWithTag("reviewMoveStop").assertDoesNotExist()
         compose.onNodeWithTag("reviewGrid").assertExists()
@@ -207,5 +286,22 @@ class ReviewProgressDeviceTest {
         }
         compose.waitForIdle()
         device.executeShellCommand("screencap -p $dir/review-move-stopped.png")
+        observeStatus("interrupted", "Last operation interrupted") {
+            compose.runOnIdle { receipt.value = receipt.value.copy(status = "interrupted") }
+        }
+        observeStatus("completed", "Last operation completed") {
+            compose.runOnIdle {
+                pending.value = emptyList()
+                receipt.value = receipt.value.copy(status = "completed", processed = 4, verified = 4)
+            }
+        }
+        compose.runOnIdle {
+            assertEquals(0, calls)
+            assertEquals(listOf("synthetic-stop"), stopCalls)
+        }
+        assertEquals(5, observations.size)
+        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_BATCH_STATUS_OBSERVED " +
+            "fields=step:root:matches:directLive:ancestorLive:events:content:announcements:label:liveSource:noSource:capped " +
+            "observations=${observations.joinToString(",")}")
     }
 }

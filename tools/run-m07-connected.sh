@@ -44,7 +44,7 @@ cleanup() {
     grep -E 'SPC_BATCH_NOTIFICATION|NotificationService.*com[.]marios[.]swipephotocleaner' "$trace" | tail -n 40 || true
     echo "M07_BATCH_NOTIFICATION_TRACE_END"
     echo "AUDIT_ACCESSIBILITY_TRACE_BEGIN"
-    grep -E "SPC_AUDIT_A11Y.*(D26_SPC09_SWITCH|D26_SPC10_CALENDAR|AUDIT_PAIR_FOCUS) " "$trace" | tail -n 12 || true
+    grep -E "SPC_AUDIT_A11Y.*(D26_SPC09_SWITCH|D26_SPC10_CALENDAR|AUDIT_PAIR_FOCUS|AUDIT_BATCH_STATUS_OBSERVED|AUDIT_REVIEW_ROTATION_PASS) " "$trace" | tail -n 12 || true
     echo "AUDIT_ACCESSIBILITY_TRACE_END"
     echo "A05_PERFORMANCE_HOST_TRACE_BEGIN"
     grep -F "A05_PROVIDER_PASS" "$trace" || true
@@ -115,7 +115,7 @@ if [[ "$result" == 0 && "$lane" == connected ]]; then
 fi
 # Retain exact conditional accessibility observations; presence is not a size/label verdict.
 if [[ "$result" == 0 && "$lane" == connected ]]; then
-    for marker in D26_SPC09_SWITCH D26_SPC10_CALENDAR AUDIT_PAIR_FOCUS; do
+    for marker in D26_SPC09_SWITCH D26_SPC10_CALENDAR AUDIT_PAIR_FOCUS AUDIT_BATCH_STATUS_OBSERVED AUDIT_REVIEW_ROTATION_PASS; do
         count="$(grep -Ec "SPC_AUDIT_A11Y.*${marker} " "$trace" || true)"
         if [[ "$count" != 1 ]]; then
             echo "AUDIT_ACCESSIBILITY_EVIDENCE_REFUSED marker=$marker count=$count"
@@ -123,7 +123,7 @@ if [[ "$result" == 0 && "$lane" == connected ]]; then
         fi
     done
     if [[ "$result" == 0 ]]; then
-        echo "AUDIT_ACCESSIBILITY_EVIDENCE_CAPTURED count=3 (interpretation separate)"
+        echo "AUDIT_ACCESSIBILITY_EVIDENCE_CAPTURED count=5 (interpretation separate)"
     fi
 fi
 if [[ "$result" == 0 ]]; then

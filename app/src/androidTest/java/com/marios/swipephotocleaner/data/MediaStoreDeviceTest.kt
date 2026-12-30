@@ -7073,7 +7073,7 @@ class MediaStoreDeviceTest {
             entries.forEach { dao.savePending(it) }
             instrumentation.uiAutomation.grantRuntimePermission(
                 context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
-            ActivityScenario.launch(MainActivity::class.java).use {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 requireNotNull(findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Expected Home destination")).click()
                 assertNotNull(device.wait(Until.findObject(By.text("30 pending photos")), 12_000))
                 val initial = awaitReviewGridFrame(device, shades)
@@ -7119,6 +7119,58 @@ class MediaStoreDeviceTest {
                 assertEquals("Exact decoded grid must survive Preview", before, after)
                 captureVisualEvidence("review-scrolled-return")
                 assertNotNull(device.wait(Until.findObject(By.text("Select")), 8_000))
+                // Exercise actual Activity configuration change after the
+                // original exact pixel-offset assertion. No physical mutation.
+                val originalOrientation = AtomicInteger()
+                scenario.onActivity { originalOrientation.set(it.requestedOrientation) }
+                val windows = mutableListOf<String>()
+                fun awaitOrientation(orientation: Int, landscape: Boolean) {
+                    val deadline = SystemClock.uptimeMillis() + 15_000L
+                    var actual = 0
+                    do {
+                        scenario.onActivity { activity -> actual = activity.resources.configuration.orientation }
+                        if (actual == orientation && (device.displayWidth > device.displayHeight) == landscape) break
+                        SystemClock.sleep(150)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    assertEquals("Requested Activity orientation not applied", orientation, actual)
+                    assertEquals("Actual display aspect did not rotate", landscape,
+                        device.displayWidth > device.displayHeight)
+                }
+                fun verifySelectedWindow() {
+                    assertNotNull(device.wait(Until.findObject(By.res("reviewTotalCount").text("30 pending photos")), 12_000))
+                    assertNotNull(device.wait(Until.findObject(By.res("reviewSelectionCount").text("30 selected")), 12_000))
+                    awaitNativeAction(device, "reviewSelectionToggle", "Done", enabled = true)
+                    val selectAll = awaitNativeAction(device, "reviewSelectAll", "Select all", enabled = true,
+                        expectedState = "All selected")
+                    val grid = requireNotNull(device.wait(Until.findObject(By.res("reviewGrid")), 12_000)).visibleBounds
+                    assertTrue("Review grid must remain usable", grid.width() > 0 && grid.height() > 0)
+                    assertTrue("Selection control outside display", selectAll.first in 0 until device.displayWidth &&
+                        selectAll.second in 0 until device.displayHeight)
+                    windows += "${device.displayWidth}x${device.displayHeight}:${grid.width()}x${grid.height()}"
+                }
+                val toggle = awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true)
+                assertTrue(device.click(toggle.first, toggle.second))
+                val select = awaitNativeAction(device, "reviewSelectAll", "Select all", enabled = true)
+                assertTrue(device.click(select.first, select.second))
+                verifySelectedWindow()
+                try {
+                    scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                    awaitOrientation(android.content.res.Configuration.ORIENTATION_LANDSCAPE, true)
+                    verifySelectedWindow()
+                    scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+                    awaitOrientation(android.content.res.Configuration.ORIENTATION_PORTRAIT, false)
+                    verifySelectedWindow()
+                    val done = awaitNativeAction(device, "reviewSelectionToggle", "Done", enabled = true)
+                    assertTrue(device.click(done.first, done.second))
+                    awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true)
+                    assertTrue(device.pressBack())
+                    requireNotNull(findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Original destination after system Back"))
+                    entries.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
+                    android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_REVIEW_ROTATION_PASS " +
+                        "windows=${windows.joinToString(",")} selected=30 system_back=true queue_unchanged=true")
+                } finally {
+                    scenario.onActivity { it.requestedOrientation = originalOrientation.get() }
+                }
             }
             entries.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
             images.forEach {
