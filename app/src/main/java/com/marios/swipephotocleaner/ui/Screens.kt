@@ -59,6 +59,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
@@ -846,15 +847,20 @@ private fun PairDestinationEditor(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val allowed = normalized != null && !FolderRules.isExcluded(normalized, exclusions)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(value = showSource && allowed, enabled = !saving && allowed,
+                        role = Role.Switch, onValueChange = onSource)
+                    .testTag("pairEditor${side}Source"),
+                verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(if (bothSwipes) "Include subfolders as sources" else "Include as source")
                     if (normalized != null && !allowed)
                         Text("Excluded from swipe sources", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                // Only the row handles input; the drawn switch remains passive.
                 Switch(checked = showSource && allowed, enabled = !saving && allowed,
-                    onCheckedChange = onSource, modifier = Modifier.testTag("pairEditor${side}Source"))
+                    onCheckedChange = null, modifier = Modifier.testTag("pairEditor${side}SourceVisual"))
             }
         }
     }

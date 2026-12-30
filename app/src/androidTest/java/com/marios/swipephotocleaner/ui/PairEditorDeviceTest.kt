@@ -64,6 +64,8 @@ class PairEditorDeviceTest {
     @Test fun temporarilyUnmountedEditorRetainsExactDraftButExplicitExitClearsIt() {
         val pair = FolderPair(42, "Pictures/A/", "Pictures/B/")
         val ready = mutableStateOf(true)
+        val saving = mutableStateOf(false)
+        val excludeLeft = mutableStateOf(false)
         lateinit var holder: SaveableStateHolder
         var saves = 0
         var exits = 0
@@ -71,8 +73,10 @@ class PairEditorDeviceTest {
             holder = rememberSaveableStateHolder()
             OrganizerTheme(Appearance.DARK) {
                 if (ready.value) RetainedPairEditorRoute(holder, pair.id, pair, { exits++ }) { resolved ->
-                    PairEditorScreen(resolved, emptyList(), emptyList(), emptyMap(),
-                        onSave = { _, _, _, _, _, _ -> saves++ }, onBack = { exits++ })
+                    PairEditorScreen(resolved, emptyList(), emptyList(),
+                        if (excludeLeft.value) mapOf("Pictures/Draft/" to true) else emptyMap(),
+                        onSave = { _, _, _, _, _, _ -> saves++ }, onBack = { exits++ },
+                        saving = saving.value)
                 } else Text("Loading saved decisions…")
             }
         }
@@ -81,29 +85,67 @@ class PairEditorDeviceTest {
         val leftSource = compose.onNodeWithTag("pairEditorLeftSource")
         leftPath.performScrollTo().performTextReplacement("Pictures/Draft/")
         leftName.performScrollTo().performTextReplacement("Draft name")
-        // SPC-09: record the actual merged semantic node and physical label
-        // interaction; do not assume an app-owned accessibility defect from source alone.
-        leftSource.performScrollTo().assertIsOff()
+        // G-UX-03: the label and the passive switch visual act on one merged row.
+        leftSource.performScrollTo().assertIsOff().assertIsEnabled().assertHasClickAction()
+            .assertTextContains("Include as source")
         val switchNode = leftSource.fetchSemanticsNode()
-        val labels = compose.onAllNodesWithText("Include as source")
+        val labels = compose.onAllNodesWithText("Include as source", useUnmergedTree = true)
         val labelNodes = labels.fetchSemanticsNodes()
         val labelIndex = labelNodes.indices.minByOrNull {
             kotlin.math.abs(labelNodes[it].boundsInRoot.center.y - switchNode.boundsInRoot.center.y)
-        }
-        val label = labelIndex?.let { labelNodes[it] }
+        } ?: error("Missing physical source label")
+        val label = labelNodes[labelIndex]
         val associated = switchNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)
             ?.any { it.text == "Include as source" } == true
+        val role = switchNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Role)
         val before = switchNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ToggleableState)
-        if (labelIndex != null) {
-            // Touch the actual text node even if it is outside the switch's
-            // bounds. A skipped touch is not evidence that the label failed.
-            labels[labelIndex].performTouchInput { click(center) }
-        }
+        assertTrue("Source label must be merged with the actionable row", associated)
+        assertEquals(androidx.compose.ui.semantics.Role.Switch, role)
+        assertEquals(androidx.compose.ui.state.ToggleableState.Off, before)
+        assertTrue("Label must belong to the action",
+            switchNode.boundsInRoot.contains(label.boundsInRoot.center))
+        labels[labelIndex].performTouchInput { click(center) }
         val after = leftSource.fetchSemanticsNode().config
             .getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ToggleableState)
-        Log.i("SPC_AUDIT_A11Y", "D26_SPC09_SWITCH labelTouched=${labelIndex != null} associated=$associated role=${switchNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Role)} labelWithinSwitch=${label?.boundsInRoot?.center?.let { switchNode.boundsInRoot.contains(it) }} before=$before after=$after bounds=${switchNode.boundsInRoot}")
-        if (after != androidx.compose.ui.state.ToggleableState.On) leftSource.performClick()
         leftSource.assertIsOn()
+        assertEquals(androidx.compose.ui.state.ToggleableState.On, after)
+        Log.i("SPC_AUDIT_A11Y", "D26_SPC09_SWITCH labelTouched=true associated=$associated role=$role labelWithinSwitch=${switchNode.boundsInRoot.contains(label.boundsInRoot.center)} before=$before after=$after bounds=${switchNode.boundsInRoot}")
+        val leftVisual = compose.onNodeWithTag("pairEditorLeftSourceVisual", useUnmergedTree = true)
+        leftVisual.performTouchInput { click(center) }
+        leftSource.assertIsOff()
+        leftVisual.performTouchInput { click(center) }
+        leftSource.assertIsOn()
+
+        val rightSource = compose.onNodeWithTag("pairEditorRightSource")
+        rightSource.performScrollTo().assertIsOff().assertIsEnabled()
+            .assertTextContains("Include as source")
+        val rightLabels = compose.onAllNodesWithText("Include as source", useUnmergedTree = true)
+        val rightNodes = rightLabels.fetchSemanticsNodes()
+        val rightCenter = rightSource.fetchSemanticsNode().boundsInRoot.center
+        val rightIndex = rightNodes.indices.minByOrNull {
+            kotlin.math.abs(rightNodes[it].boundsInRoot.center.y - rightCenter.y)
+        } ?: error("Missing right source label")
+        assertTrue(rightSource.fetchSemanticsNode().boundsInRoot.contains(rightNodes[rightIndex].boundsInRoot.center))
+        rightLabels[rightIndex].performTouchInput { click(center) }
+        rightSource.assertIsOn()
+        compose.onNodeWithTag("pairEditorRightSourceVisual", useUnmergedTree = true)
+            .performTouchInput { click(center) }
+        rightSource.assertIsOff()
+
+        compose.runOnIdle { excludeLeft.value = true }
+        leftSource.performScrollTo().assertIsNotEnabled().assertIsOff()
+            .assertTextContains("Excluded from swipe sources")
+        compose.onNodeWithTag("pairEditorLeftSourceVisual", useUnmergedTree = true)
+            .performTouchInput { click(center) }
+        leftSource.assertIsOff()
+        compose.runOnIdle { excludeLeft.value = false; saving.value = true }
+        leftSource.assertIsNotEnabled().assertIsOn()
+        compose.onNodeWithTag("pairEditorLeftSourceVisual", useUnmergedTree = true)
+            .performTouchInput { click(center) }
+        leftSource.assertIsOn()
+        compose.runOnIdle { saving.value = false }
+        leftSource.assertIsEnabled().assertIsOn()
+        compose.runOnIdle { assertEquals(0, saves); assertEquals(0, exits) }
 
         // Actual keyboard traversal, independent of the switch-label observation.
         // Do not save or change the editor draft while verifying input focus.
@@ -212,6 +254,18 @@ class PairEditorDeviceTest {
             saved = null
             compact.value = true
         }
+        // In single-destination mode, the merged label changes but the action stays singular.
+        val bothSource = compose.onNodeWithTag("pairEditorRightSource")
+        bothSource.performScrollTo().assertIsOff().assertIsEnabled()
+            .assertTextContains("Include subfolders as sources")
+        compose.onNodeWithText("Include subfolders as sources", useUnmergedTree = true)
+            .performTouchInput { click(center) }
+        bothSource.assertIsOn()
+        compose.onNodeWithTag("pairEditorRightSourceVisual", useUnmergedTree = true)
+            .performTouchInput { click(center) }
+        bothSource.assertIsOff()
+        compose.onNodeWithTag("pairEditorLeftSource").performScrollTo()
+            .assertIsNotEnabled().assertIsOff()
         // Real Compose layout under narrow constraints and larger text.
         // The trailing picker remains a separate reachable action, not an
         // inaccessible decoration or an implicit save.

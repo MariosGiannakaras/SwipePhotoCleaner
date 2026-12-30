@@ -2,6 +2,8 @@
 
 ## Current active delta — 2026-12-29 independent audit
 
+**2026-12-30 approval G-UX-03:** Owner approved the narrowly scoped AX2 pair-editor source-switch accessibility fix (one merged 48dp Row toggleable with current label, passive Switch, preserved display/eligibility and saved behavior). Add existing-test native regression coverage for left/right, both-swipes, disabled/excluded/saving and no duplicate action. This adds no feature, redesign, media mutation, version or release authorization. Its source checkpoint AY is awaiting changed-source integrated/native/visual evidence and independent audit sign-off; see STATUS.md and [AX2](docs/whole-app-standards-review-2026-12-29.md). Prior integrated PASS cannot transfer to the new source.
+
 The owner explicitly approved G-UX-01 and G-UX-02; their precise scope, evidence and acceptance criteria are in [the independent standards audit](docs/whole-app-standards-review-2026-12-29.md). Preserve all unrelated behavior and all media safety contracts. G-SEC-01 pins the exact prior Actions commits. Use STATUS.md for changing progress. The prior release completion below is historical; no new release or gate PASS until the new cycle is verified.
 
 ## Historical completed handoff — 2026-12-29

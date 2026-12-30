@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-30 — approved G-UX-03 pair-editor switch accessibility
+
+Make the existing labelled source switch Row the only action (`Role.Switch`, 48dp minimum). Merge its visible label and checked/disabled semantics; the Material Switch remains visual only, preserving placement, typography, exclusions, source eligibility, both-swipes text and saving guard. No new control or visual redesign. Owner explicitly approved after the AX native finding; implementation awaits changed-source native and visual verification. See AX2 and AY in the [independent standards audit](whole-app-standards-review-2026-12-29.md).
+
 ## 2026-12-29 — approved audit corrections G-UX-01 and G-UX-02
 
 Suppress a secondary canonical path only when identical to the already displayed primary folder label; keep distinct alias + path, all selection and exclusion behavior. Distinguish native denial/cancellation from generic Burst Ungroup stop; accurately partition verified, refused, unchanged, unresolved and not attempted, preserving user-stop distinction and successful messaging. Retain layout and media safety. Both approved; [numbered mockups, evidence and exact acceptance](whole-app-standards-review-2026-12-29.md). Current implementation/validation status is in STATUS.md; mockups are not runtime evidence.
