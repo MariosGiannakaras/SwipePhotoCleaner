@@ -10,6 +10,12 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-30 — A2 checkpoint AZ / G-UX-03 exact-source runtime batch underway
+
+Preflight on verified main 3fdda32 vs last tested ci-emulator caa6ba4: fast-forward 3 commits, 9 expected paths (new approved G-UX-03 source/test/docs plus previous annotated evidence SVG), zero active/queued preceding Screenshots runs, prior integrated complete. Host-side official Compose references corroborate parent toggleable/child passive Switch, but no runtime semantics proof. Complete local checkout unavailable (DNS), no installed Gradle/Android SDK; no `preflight-ci.py` execution claimed. Deliberate one-shot `ci-emulator` advance to 3fdda32 created [#52731313391](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52731313391): initially queued, 11 required jobs later in_progress; optional targeted-JVM intentionally skipped. Do **not** count any run result before terminal readback or dispatch another unchanged diagnostic lane.
+
+All 122 standards re-triaged without artificial promotions: **56 PASS / 60 PARTIAL / 1 FAIL AC-05 / 5 NA**. Direct G-UX-03 verification required from this exact run: merged Row name/role/checked/disabled, physical label and switch interaction, both sides/both-swipes, guards and absence of duplicate Save/media mutation, plus actual dark/light/large-text images and adjacent journeys. Existing broader PARTIAL criteria retain their exact recorded evidence gaps; no other confirmed new product bug from this scoped change review. Current run is not Phase 3 sign-off, no release/packaging, no user action.
+
 ## 2026-12-30 — A2 checkpoint AY / owner-approved G-UX-03 source correction
 
 Owner approval received after AX. Implemented the narrowly approved accessibility correction in PairDestinationEditor: the existing 48dp-minimum Row is a single `toggleable` Role.Switch for `showSource && allowed`, enabled only when `!saving && allowed`; visible Switch is passive with no own action and test identity moved to row. No layout redesign, extra screen, permission/media/data change. Extended existing native PairEditorDeviceTest identities to assert merged label/role/checked semantics, real text and passive-visual taps on both sides and both-swipes, excluded/saving/invalid-path disabled behavior, no incidental Save/exit, retained draft and keyboard traversal. Preserve existing source-eligibility and exception paths.
