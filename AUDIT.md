@@ -10,6 +10,25 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-30 — A2 checkpoint BL / original research permanently versioned; classification dependency resolved
+
+Phase 3/4, 1/5 independent-audit milestones. Owner identified a documentation defect: authoritative research should live in the repository instead of requiring recovery from earlier conversations. Received three uploads: original research 01, and two byte-identical copies of 02; original 03 was not included. Verified SHA-256 of both distinct files against the hashes already recorded at A1, and verified Git blob identity against local original bytes. Stored both originals unchanged at `docs/standards-research/01_clean_code_architecture_standards.md` and `docs/standards-research/02_android_ui_ux_standards.md`, only one copy of 02. Exact original 03 is still not recovered.
+
+Recovered equivalent verifiable criterion definitions from the two original research files: all 66 technical + 56 UI/UX criteria have a category, applicability/trade-offs, verification method, explicit success criterion and original source references. Extracted all 122 IDs/categories, checked unique one-to-one mapping against current audit matrix and historical aggregate M-P7/M-Q38/R70/O7. Added `docs/standards-research/03_criterion_index_from_original_sources.md` as a derived link index, explicitly NOT the original 03 artifact. No original text or classifications reconstructed by inference. The two originals now resolve the specific BK blocker (per-ID category/definition access); no need for the owner to find another file just to resume criterion reconciliation. If actual 03 becomes available, archive it verbatim and check for additional checklist-specific instructions before claiming its exact recovery.
+
+Current existing dispositions joined to the original classifications (no status changed merely by reclassification):
+
+| Original class | Total | PASS | PARTIAL | N/A |
+|---|---:|---:|---:|---:|
+| M-P | 7 | 0 | 7 | 0 |
+| M-Q | 38 | 12 | 25 | 1 |
+| R | 70 | 40 | 29 | 1 |
+| O | 7 | 4 | 0 | 3 |
+
+Mandatory-class PARTIAL IDs (applicability and remaining acceptance still to be decided individually; not confirmed defects): RE-03, RE-07, RE-10, RE-11, SE-03, SE-05, SE-06, SE-07, SE-12, SE-15, SE-18, SE-19, PF-01, PF-05, QA-08, QA-09, IN-01, IN-08, IN-09, AC-02, AC-03, AC-04, AC-05, AC-06, AC-07, AC-08, AC-09, AC-10, AC-11, AD-01, AD-05, AD-06. Reconcile these first using original sections and existing scoped evidence BH–BK. Treat recommendations as recommendations: proportionate acceptance/deviation where justified, never unconditional PASS for unmeasured requirements. Release-artifact-only evidence stays pending at the appropriate gate; no permission to bypass signing or media safety. Preserve owner scope and fail-closed gates. Do not equate complete original-source archive with completed audit.
+
+Added standing AGENTS.md instruction to version durable audit/research/acceptance artifacts with hashes and canonical repository references before depending on them, avoid duplicates, keep original immutable and derived/working status distinct; no required dependency may exist only in chat. Previous BK and earlier missing-source statements are historical, superseded by BL for the two recovered originals. Exact integrated run 52743977075 attempt2 at 2a00b46 remains 11/11 PASS, 218 JVM/74 regular native/8 API30/34, BG 329/329 visual review. This checkpoint is documentation-only, no new CI, app/test/build change, release/APK, or user action. A2–A5 and substantive release directives remain PENDING.
+
 ## 2026-12-30 — A2 checkpoint BK / bounded local scale test, remaining evidence reconciliation and explicit standards dependency
 
 Phase 3/4 — independent audit, 1/5 audit milestones. Exact tested candidate 2a00b46faf44f7cae4564145229aadf6070bd53e, successful integrated run 52743977075 attempt2 11/11 required, 218 JVM/74 regular native/8 API30/34, 329/329 actual captures reviewed BG. Complete recursive Git-tree comparison (no truncation) against historical audited 893c098f found exactly six changed production owners: RepairBurstOutcome, RepairConsentCoordinator, BurstUngroupDialog, FolderPicker, OrganizerViewModel and Screens; exact changed-owner/caller evidence reviewed BF/BH–BJ. From exact tested candidate to pre-BK main 777a7080b3ef77acf7f8e7cf821906ba2ae67378 only AGENTS/AUDIT/STATUS/CI_PREFLIGHT/standards report changed, no app/test/build/validation input. No new emulator CI.
