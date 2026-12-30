@@ -1425,3 +1425,29 @@ Current actual job snapshot:
 - repair-acceptance / targeted-jvm (162968011411): completed/skipped
 
 Do not start a duplicate run or invalidate independent results while active. Reconcile all remaining terminal jobs, especially new Burst diagnostics, before next exact candidate decision. CI/release gates PENDING. No user action.
+
+
+## 2026-12-30 — checkpoint AV / terminal integrated results and real local provisioning tests
+
+Phase 1/4 — corrective pre-CI complete within available environment, 1/5 audit milestones. Checkpoint AV: exact run 52660693838 on f7a66e6 terminal FAILURE, 10/11 required PASS; optional targeted JVM intentionally skipped. Burst exact native method and full MainActivity review/consent/rename/reopen acceptance PASS, prior missing-list failure not reproduced after observer refresh; no product defect or exact prior cause established. Primary only FAIL in obsolete host assertion (fixed 7bac32d); actual 218 JVM/42 native NOT_RUN. All eight real local provisioning unit tests executed on Git-hash verified exact corrected Python and unchanged shell scripts PASS; workflow assertion previously independently checked against full exact connector source and six focused excerpt cases. Full checkout still fails DNS (exit128), no local Gradle/adb. Current product/workflow/test APK source unchanged from f7a66e6; only host test and docs delta. Matrix 54 PASS/61 PARTIAL/2 NE/5 NA. No release or user action. Ready for one consolidated exact-source validation after terminal previous run.
+
+[Actual run 52660693838](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52660693838) exact f7a66e6505c3efec4f384f10a3078046ad1eca77. Terminal required results:
+
+- Kotlin/Android validation (connected) (162968009003): completed/failure
+- Kotlin/Android validation (recovery) (162968009361): completed/success
+- Kotlin/Android validation (connected-extra) (162968009414): completed/success
+- compatibility / API 34 scoped native compatibility (162968009421): completed/success
+- Kotlin/Android validation (motion) (162968009422): completed/success
+- compatibility / API 30 scoped native compatibility (162968009441): completed/success
+- Kotlin/Android validation (viewport / large-text) (162968009480): completed/success
+- Kotlin/Android validation (viewport / standard) (162968009583): completed/success
+- repair-acceptance / characterize (reindex-recovery-restart) (162968009659): completed/success
+- repair-acceptance / characterize (date-batch) (162968010072): completed/success
+- repair-acceptance / characterize (burst-batch) (162968010079): completed/success
+- repair-acceptance / targeted-jvm (162968011411): completed/skipped
+
+Actual Jobs API: connected-extra 31/31 and motion 1/1 with zero failure/error/skip/missing/unexpected/duplicate, native stage and motion launch summaries PASS; all nine native recovery stages PASS; both matched viewport gates PASS. Both older API job logs have four exact method completion markers each and AUDIT_COMPAT_COMPLETE, covering Home, owned move, collision and externally moved source. Prior full source/visual evidence retained; not claiming newly reviewed screenshots based on job status.
+
+Burst [job 162968010079](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52660693838/job/162968010079): exact MediaPerformanceDeviceTest#boundedProviderScanThumbnailAndVerifiedMoveCosts, OK (1 test), INSTRUMENTATION_CODE -1, D24_INSTRUMENTATION_EXACT_METHOD. All four foreign batch scenarios subset/all/stop/user-stop actual traces, selected grants only, replay refusal, durable reopen and cleanup, subset 1/1 verified, all 2/2 verified, stop and user-stop 1 verified/1 not_run with appropriate stop cause, denial unchanged/no journal. Actual FOREIGN_BURST_MAIN_UI cancelled_review=true denial_unchanged=true explicit_reselection=true selected_verified=1 peers_unchanged=2 journal_verified=1 external_samsung=NOT_RUN recovery_gate=true compare_available=true post_rename_no_group=true relaunch_separate_cards=3. Nine screenshot marker pairs. This is actual MainActivity acceptance on f7a66e6, not blanket physical Samsung coverage. Earlier missing-list assertion did not recur; exact prior cause not proven; no production Burst change justified. Keep historical failure recorded. Primary host regression in 162968009003 is the only failed required job; no native/JVM assertions executed in that job. Corrected host test committed after tested SHA.
+
+Actual local AV validation: direct Git ls-remote still DNS exit128, Gradle/adb absent. Reconstructed exact three files from connector text and verified git hash-object: tools/test-prepare-robolectric-sdk.py 50e3ae4320fe29fd8ae020e43b96b88fef965a87, tools/prepare-robolectric-sdk.sh 9d2188dc346312d3551c897195d7ac71a93a8918, tools/prepare-protobuf.sh fc13f424e3ad57eabacc7ff94235d4fab063d86e. Both bash -n PASS. Executed eight actual existing provisioning tests using their own isolated fake Gradle/sleep harness: cached success; transient exact download; protobuf POM 429; exhaustion; permanent HTTP; wrong URL/task/exit; checksum/permanent error; success without artifact. Ran 8 tests in 1.223s, OK. Not real network provisioning, not full repository host suite. Ninth workflow-order test already checked against full exact source with independent assertions and six targeted local excerpt cases at AU. No extra production changes. Current exact main before this documentation commit differs from f7a66e6 only tools/test-prepare-robolectric-sdk.py and five docs; screenshot workflow and product/test APK inputs unchanged. Recheck refs/no-active-run and mandatory preflight, then one deliberate integrated validation. Prior ten successes remain evidence but not substitute for complete current exact-source gate. All audit/release directives PENDING.
