@@ -34,6 +34,9 @@ cleanup() {
     echo "AUDIT_REVIEW_SELECTION_TRACE_BEGIN"
     grep -E 'SPC_M07_GESTURE.*AUDIT_REVIEW_SELECT_(INPUT|FAILURE) ' "$trace" | tail -n 40 || true
     echo "AUDIT_REVIEW_SELECTION_TRACE_END"
+    echo "AUDIT_FIXTURE_TERMINAL_TRACE_BEGIN"
+    grep -E 'SPC_M07_GESTURE.*AUDIT_(TEST_QUEUE_CLEANUP|SORT_TERMINAL_FAILURE) ' "$trace" | tail -n 40 || true
+    echo "AUDIT_FIXTURE_TERMINAL_TRACE_END"
     # Preserve the bounded actual normal-clock release samples separately so
     # later gestures cannot evict this field-regression evidence from the tail.
     echo "M07_REAL_RELEASE_TRACE_BEGIN"

@@ -93,15 +93,30 @@ class MediaStoreDeviceTest {
             .allowMainThreadQueries().build()
     }
 
-    @After fun cleanup() {
+    @After fun cleanup() = runBlocking<Unit> {
         db.close()
-        // Only remove fixtures created and owned by this test application.
-        // Production app code must never call permanent deletion.
-        fixtures.forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
-        // No system dialog from a failed fixture may contaminate a later test.
-        // Test runner does not promise to retain the target app process.
-        // External CI explicitly starts a permission-denied Activity for PID testing.
-        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
+        // Clean the local decisions of exactly the fixtures this test created,
+        // before removing their media. A failed assertion must not pollute a
+        // later aggregate Review count. Never clear another test's queue.
+        try {
+            val owned = fixtures.map { it.toString() }.distinct()
+            if (owned.isNotEmpty()) {
+                val dao = AppDatabase.get(context).dao()
+                val remaining = dao.allPending().filter { it.photoUri in owned }
+                if (remaining.isNotEmpty()) {
+                    Log.i("SPC_M07_GESTURE", "AUDIT_TEST_QUEUE_CLEANUP owned_pending=${remaining.size}")
+                    dao.removePending(remaining.map { it.photoUri })
+                    assertTrue("Owned fixture decisions must not survive cleanup",
+                        dao.allPending().none { it.photoUri in owned })
+                }
+            }
+        } finally {
+            // Only remove fixtures created and owned by this test application.
+            // Production app code must never call permanent deletion.
+            fixtures.forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
+            // No system dialog from a failed fixture may contaminate a later test.
+            UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
+        }
     }
 
     @Test fun appearancePersistsAcrossRecreationWithoutChangingOrganizerState() = runBlocking<Unit> {
@@ -2860,6 +2875,10 @@ class MediaStoreDeviceTest {
         val trash = decision(last).copy(target = "trash", destinationPath = null)
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         try {
+            val baseline = dao.allPending()
+            assertTrue("Aggregate preview fixture requires an isolated pending queue; " +
+                "unexpected_rows=${baseline.size} videos=${baseline.count { mediaKindForUri(Uri.parse(it.photoUri)) == MediaKind.VIDEO }} " +
+                "states=${baseline.groupingBy { it.operationState }.eachCount()}", baseline.isEmpty())
             listOf(left, right, trash).forEach { dao.savePending(it) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 fun node(selector: BySelector): UiObject2 = requireNotNull(device.wait(Until.findObject(selector), 12_000)) {
@@ -6715,8 +6734,36 @@ class MediaStoreDeviceTest {
                 while (dao.pendingFor(video.toString()) == null && SystemClock.uptimeMillis() < queueDeadline)
                     SystemClock.sleep(150)
                 assertEquals(pair.rightPath, dao.pendingFor(video.toString())?.destinationPath)
-                awaitText("Sorting completed")
-                awaitText("1 pending")
+                try {
+                    awaitText("Sorting completed")
+                    awaitText("1 pending")
+                } catch (failure: IllegalArgumentException) {
+                    // Capture the actual failed terminal screen (not the earlier
+                    // completed Video preview). Read the durable row and same
+                    // Activity's gallery owner before the test tears them down.
+                    runCatching { captureVisualEvidence("sort-video-terminal-diagnostic", awaitIdle = false) }
+                    val row = dao.pendingFor(video.toString())
+                    val state = runCatching {
+                        var result = "owner unavailable"
+                        scenario.onActivity { activity ->
+                            val vm = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                            val snapshot = vm.gallerySnapshot.value
+                            val current = snapshot.photos.singleOrNull { it.uri == video }
+                            val scope = vm.sortScope(key)
+                            result = "revision=${snapshot.permissionRevision} galleryFailed=${snapshot.failed} " +
+                                "videoFailed=${snapshot.videoFailed} exactVideo=${current != null} " +
+                                "rowMatches=${current?.let { row?.matchesSource(it) }} " +
+                                "folderMatches=${current?.let { scope?.containsFolder(it.volume, it.path) }} " +
+                                "kind=${scope?.mediaType} range=${scope?.range}"
+                        }
+                        result
+                    }.getOrElse { "owner observation failed: ${it.javaClass.simpleName}" }
+                    val native = runCatching { nativeWindowEvidence("sortPhotoStage", "sortPhoto:", "sortPending") }
+                        .getOrElse { it.javaClass.simpleName }
+                    val diagnostic = "pending=${row != null} pendingState=${row?.operationState} $state $native"
+                    Log.i("SPC_M07_GESTURE", "AUDIT_SORT_TERMINAL_FAILURE $diagnostic")
+                    throw IllegalArgumentException(failure.message + "; " + diagnostic, failure)
+                }
                 captureVisualEvidence("sort-classified-empty")
                 awaitText("Review pending").click()
                 requireNotNull(device.wait(Until.findObject(By.res("reviewTile:$video")), 12_000))
@@ -7181,16 +7228,35 @@ class MediaStoreDeviceTest {
                     assertEquals("Actual display aspect did not rotate", landscape,
                         device.displayWidth > device.displayHeight)
                 }
-                fun verifySelectedWindow() {
-                    assertNotNull(device.wait(Until.findObject(By.res("reviewTotalCount").text("30 pending photos")), 12_000))
-                    val selectAll = try {
-                        awaitReviewSelectionCount(device, 30)
-                        awaitReviewSelectAllState(device, true)
+                // The independent rotation oracle is exact retained owner URI
+                // membership + native tri-state + actual enabled/disabled Move(N).
+                // A virtual Text node can be pruned even in an empty selection.
+                // Keep its observation separate; missing never means label PASS.
+                val countNodes = mutableListOf<String>()
+                fun verifySelectionWindow(expected: Set<String>): Pair<Int, Int> {
+                    try {
+                        awaitNativeAction(device, "reviewSelectionToggle", "Done", enabled = true, stableForMs = 300L)
+                        val selectAll = awaitReviewSelectAllState(device, expected.isNotEmpty())
+                        awaitReviewExecute(device, isTrash = false, count = expected.size)
+                        scenario.onActivity { activity ->
+                            val keys = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                                .reviewSelection.value.keys
+                            assertEquals("Exact retained selection identities", expected, keys)
+                        }
+                        val count = freshNativeNodes(setOf("reviewSelectionCount"))["reviewSelectionCount"]
+                        if (count != null) assertEquals("${expected.size} selected", count.text)
+                        countNodes += "${expected.size}:${if (count == null) "not-exposed" else "exact"}"
+                        return selectAll
                     } catch (failure: AssertionError) {
-                        val owner = reviewOwnerDiagnostic(scenario, images.map { it.toString() }.toSet())
+                        val owner = reviewOwnerDiagnostic(scenario, expected)
                         Log.i("SPC_M07_GESTURE", "AUDIT_REVIEW_SELECT_FAILURE step=rotation-window $owner")
+                        runCatching { captureVisualEvidence("review-rotation-selection-diagnostic", awaitIdle = false) }
                         throw AssertionError(failure.message + "; " + owner, failure)
                     }
+                }
+                fun verifySelectedWindow() {
+                    assertNotNull(device.wait(Until.findObject(By.res("reviewTotalCount").text("30 pending photos")), 12_000))
+                    val selectAll = verifySelectionWindow(images.map { it.toString() }.toSet())
                     val grid = requireNotNull(device.wait(Until.findObject(By.res("reviewGrid")), 12_000)).visibleBounds
                     assertTrue("Review grid must remain usable", grid.width() > 0 && grid.height() > 0)
                     assertTrue("Selection control outside display", selectAll.first in 0 until device.displayWidth &&
@@ -7199,9 +7265,7 @@ class MediaStoreDeviceTest {
                 }
                 val toggle = awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true, stableForMs = 300L)
                 assertTrue(device.click(toggle.first, toggle.second))
-                awaitReviewSelectionCount(device, 0)
-                // Use the existing fresh tri-state oracle before the single
-                // physical tap, rather than a generic action on a newly mounted row.
+                verifySelectionWindow(emptySet())
                 clickReviewSelectAll(device, false)
                 verifySelectedWindow()
                 try {
@@ -7297,7 +7361,8 @@ class MediaStoreDeviceTest {
                     requireNotNull(findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Original destination after system Back"))
                     entries.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
                     android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_REVIEW_ROTATION_PASS " +
-                        "windows=${windows.joinToString(",")} selected=30 system_back=true queue_unchanged=true")
+                        "windows=${windows.joinToString(",")} selected=30 system_back=true queue_unchanged=true " +
+                        "native_count_nodes=${countNodes.joinToString(",")}")
                 } finally {
                     scenario.onActivity { it.requestedOrientation = originalOrientation.get() }
                 }
