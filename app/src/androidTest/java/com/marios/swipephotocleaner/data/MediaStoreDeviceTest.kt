@@ -1898,7 +1898,17 @@ class MediaStoreDeviceTest {
             SystemClock.sleep(200)
         } while (SystemClock.uptimeMillis() < deadline)
         runCatching { captureVisualEvidence("review-checked-tiles-diagnostic", awaitIdle = false) }
-        fail("Expected exact checked tile identities and rendered glyphs: $diagnostic")
+        val selection = runCatching { reviewSelectAllDiagnostic() }.getOrElse { it.javaClass.simpleName }
+        val fresh = runCatching { freshNativeNodes(expected.keys.map { "reviewTile:$it" }.toSet()) }
+            .getOrDefault(emptyMap())
+        val freshMismatches = expected.count { (uri, checked) ->
+            fresh["reviewTile:$uri"]?.active != checked
+        }
+        Log.i("SPC_M07_GESTURE", "AUDIT_REVIEW_SELECT_FAILURE expected=${expected.size} " +
+            "wantChecked=${expected.values.count { it }} fresh=${fresh.size} freshMismatches=$freshMismatches " +
+            "last=$diagnostic selection=$selection")
+        fail("Expected exact checked tile identities and rendered glyphs: $diagnostic; " +
+            "fresh=${fresh.size} freshMismatches=$freshMismatches; $selection")
     }
 
     private data class ReviewGridFrame(
@@ -2215,9 +2225,38 @@ class MediaStoreDeviceTest {
         throw AssertionError("Select-all accessibility expected $description ($expected), " +
             "$diagnostic; " + foregroundSnapshot(device))
     }
+    // A delivered injection is not proof that the Compose callback ran.
+    // Keep an exact, bounded fresh native sample to separate hit geometry,
+    // a stale accessibility observation and an unchanged selection.
+    /** Read only the actual Activity-scoped selection owner on failure.
+     * Synthetic expected URIs only; no direct selection changes or retry. */
+    private fun reviewOwnerDiagnostic(scenario: ActivityScenario<MainActivity>, expected: Set<String>): String =
+        runCatching {
+            var result = "owner unavailable"
+            scenario.onActivity { activity ->
+                val keys = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    .reviewSelection.value.keys
+                result = "owner_count=${keys.size} owner_expected=${expected.size} " +
+                    "owner_missing=${(expected - keys).size} owner_extra=${(keys - expected).size}"
+            }
+            result
+        }.getOrElse { "owner observation failed: ${it.javaClass.simpleName}" }
+
+    private fun reviewSelectAllDiagnostic(): String {
+        val tags = setOf("reviewSelectAll", "reviewSelectionCount", "reviewSelectionToggle",
+            "reviewTotalCount", "reviewReadyCount", "reviewExecute:move", "reviewExecute:trash")
+        return freshNativeNodes(tags).toSortedMap().entries.joinToString(" | ") { (tag, node) ->
+            "$tag text=${node.text} state=${node.stateDescription} checked=${node.checked} " +
+                "enabled=${node.enabled} clickable=${node.clickable} bounds=${node.bounds}"
+        }.ifEmpty { "no fresh Review selection nodes" }
+    }
     private fun clickReviewSelectAll(device: UiDevice, checked: Boolean, partial: Boolean = false) {
         val (x, y) = awaitReviewSelectAllState(device, checked, partial)
-        println("M07_REVIEW_SELECT_ALL_INPUT checked=$checked partial=$partial x=$x y=$y")
+        val before = runCatching { reviewSelectAllDiagnostic() }.getOrElse { it.javaClass.simpleName }
+        val step = if (checked) "deselect-all" else if (partial) "complete-selection" else "select-all"
+        Log.i("SPC_M07_GESTURE", "AUDIT_REVIEW_SELECT_INPUT step=$step x=$x y=$y before=$before")
+        // Retain a single physical tap and the original subsequent independent
+        // count, URI, pixel and execute assertions; never auto-toggle on failure.
         assertTrue("Select-all input did not reach accessible control", device.click(x, y))
     }
 
@@ -2349,7 +2388,7 @@ class MediaStoreDeviceTest {
             photos.forEach { dao.savePending(decision(it, rightPath)) }
             InstrumentationRegistry.getInstrumentation().uiAutomation
                 .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
-            ActivityScenario.launch(MainActivity::class.java).use {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 assertNotNull("Home did not load", device.wait(
                     Until.findObject(By.text("SwipePhotoCleaner")), 20_000))
                 val settings = device.wait(Until.findObject(By.desc("Settings")), 10_000)
@@ -2459,9 +2498,15 @@ class MediaStoreDeviceTest {
                 // Independently establish the actual rendered result before
                 // the summary label, so absence of a virtual Text node
                 // cannot obscure whether deselection really succeeded.
-                awaitReviewCheckedTiles(device, photos.associate { it.toString() to false },
-                    verifyPixels = true)
-                awaitReviewSelectAllState(device, false)
+                try {
+                    awaitReviewCheckedTiles(device, photos.associate { it.toString() to false },
+                        verifyPixels = true)
+                    awaitReviewSelectAllState(device, false)
+                } catch (failure: AssertionError) {
+                    val owner = reviewOwnerDiagnostic(scenario, emptySet())
+                    Log.i("SPC_M07_GESTURE", "AUDIT_REVIEW_SELECT_FAILURE step=deselect-all $owner")
+                    throw AssertionError(failure.message + "; " + owner, failure)
+                }
                 awaitReviewExecute(device, isTrash = false, count = 0)
                 println("M07_REVIEW_DESELECT_RESULT all seven URI tiles unchecked, rendered badges absent, Move (0) disabled")
                 awaitReviewSelectionCount(device, 0)
@@ -7138,20 +7183,26 @@ class MediaStoreDeviceTest {
                 }
                 fun verifySelectedWindow() {
                     assertNotNull(device.wait(Until.findObject(By.res("reviewTotalCount").text("30 pending photos")), 12_000))
-                    assertNotNull(device.wait(Until.findObject(By.res("reviewSelectionCount").text("30 selected")), 12_000))
-                    awaitNativeAction(device, "reviewSelectionToggle", "Done", enabled = true)
-                    val selectAll = awaitNativeAction(device, "reviewSelectAll", "Select all", enabled = true,
-                        expectedState = "All selected")
+                    val selectAll = try {
+                        awaitReviewSelectionCount(device, 30)
+                        awaitReviewSelectAllState(device, true)
+                    } catch (failure: AssertionError) {
+                        val owner = reviewOwnerDiagnostic(scenario, images.map { it.toString() }.toSet())
+                        Log.i("SPC_M07_GESTURE", "AUDIT_REVIEW_SELECT_FAILURE step=rotation-window $owner")
+                        throw AssertionError(failure.message + "; " + owner, failure)
+                    }
                     val grid = requireNotNull(device.wait(Until.findObject(By.res("reviewGrid")), 12_000)).visibleBounds
                     assertTrue("Review grid must remain usable", grid.width() > 0 && grid.height() > 0)
                     assertTrue("Selection control outside display", selectAll.first in 0 until device.displayWidth &&
                         selectAll.second in 0 until device.displayHeight)
                     windows += "${device.displayWidth}x${device.displayHeight}:${grid.width()}x${grid.height()}"
                 }
-                val toggle = awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true)
+                val toggle = awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true, stableForMs = 300L)
                 assertTrue(device.click(toggle.first, toggle.second))
-                val select = awaitNativeAction(device, "reviewSelectAll", "Select all", enabled = true)
-                assertTrue(device.click(select.first, select.second))
+                awaitReviewSelectionCount(device, 0)
+                // Use the existing fresh tri-state oracle before the single
+                // physical tap, rather than a generic action on a newly mounted row.
+                clickReviewSelectAll(device, false)
                 verifySelectedWindow()
                 try {
                     scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }

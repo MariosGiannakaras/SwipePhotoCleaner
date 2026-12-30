@@ -29,6 +29,11 @@ cleanup() {
     echo "M07_GESTURE_PHASE_TRACE_BEGIN"
     grep -F "SPC_M07_GESTURE" "$trace" | tail -n 100 || true
     echo "M07_GESTURE_PHASE_TRACE_END"
+    # Preserve bounded select-all input/failure diagnostics even if later
+    # gesture tests fill the general tail. No extra acceptance marker.
+    echo "AUDIT_REVIEW_SELECTION_TRACE_BEGIN"
+    grep -E 'SPC_M07_GESTURE.*AUDIT_REVIEW_SELECT_(INPUT|FAILURE) ' "$trace" | tail -n 40 || true
+    echo "AUDIT_REVIEW_SELECTION_TRACE_END"
     # Preserve the bounded actual normal-clock release samples separately so
     # later gestures cannot evict this field-regression evidence from the tail.
     echo "M07_REAL_RELEASE_TRACE_BEGIN"
