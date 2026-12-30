@@ -144,7 +144,14 @@ class PrepareSdkTests(unittest.TestCase):
                     self.assertLess(workflow.index("run: bash tools/check-audit-gate.sh"), provision)
                 else:
                     self.assertIn("cache-read-only: ${{ matrix.lane != 'connected' }}", workflow)
-                    self.assertIn("if: matrix.lane == 'connected'\n        run: bash tools/prepare-robolectric-sdk.sh", workflow)
+                    # Native evidence runs independently; the pinned SDK
+                    # remains a mandatory prerequisite of JVM execution.
+                    self.assertLess(workflow.index("Run on actual Android 37 MediaStore in disposable emulator"),
+                                    workflow.index("run: bash tools/prepare-unit-test-runtime.sh"))
+                    self.assertIn("id: robolectric_sdk\n"
+                                  "        if: ${{ !cancelled() && matrix.lane == 'connected' && "
+                                  "steps.compiled_signatures.outcome == 'success' }}\n"
+                                  "        run: bash tools/prepare-robolectric-sdk.sh", workflow)
                     # The exact SDK remains mandatory for JVM execution, but its
                     # upstream availability must not conceal Kotlin/lint/ABI evidence.
                     for token in (":app:compileDebugKotlin", ":app:compileDebugUnitTestKotlin",
@@ -152,7 +159,10 @@ class PrepareSdkTests(unittest.TestCase):
                                   ":app:processReleaseManifestForPackage",
                                   "run: python3 tools/check-android-test-signatures.py"):
                         self.assertLess(workflow.index(token), provision, token)
-                    self.assertIn("if: matrix.lane == 'connected'\n        run: gradle :app:testDebugUnitTest", workflow)
+                    self.assertIn("id: jvm_tests\n"
+                                  "        if: ${{ !cancelled() && matrix.lane == 'connected' && "
+                                  "steps.robolectric_sdk.outcome == 'success' }}\n"
+                                  "        run: gradle :app:testDebugUnitTest", workflow)
 
 
 if __name__ == "__main__":

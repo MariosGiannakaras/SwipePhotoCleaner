@@ -1,5 +1,23 @@
 # Project status
 
+## 2026-12-30 — A2 checkpoint AU / corrected workflow host-test contract
+
+Phase 1/4 — corrective pre-CI reconciliation, 1/5 audit milestones. Checkpoint AU: actual run 52660693838 on exact f7a66e6 dispatched (AT); primary job 162968009003 failed before Android/JVM execution at test-prepare-robolectric-sdk.py:test_workflow_order_and_pinned_artifact because AS changed the mandatory workflow conditions but missed two literal assertions. This is an audit-harness regression, not application failure. Updated only that host test to require the actual independent native-before-unit-runtime order and exact successful prerequisite conditions for Robolectric and JVM; all previous pin, release, compilation and SDK ordering assertions retained. Reconciled every assertion against complete exact GitHub source files for all three workflows and app Gradle build using independent source checks; PASS. Full Python host suite and Android tests not run locally (checkout DNS, no SDK/Gradle). No new CI while current run is active. Matrix 54 PASS/61 PARTIAL/2 NE/5 NA. No product or release change. No owner action.
+
+Current exact-source CI snapshot:
+- Kotlin/Android validation (connected): completed/failure
+- Kotlin/Android validation (recovery): in_progress/pending
+- Kotlin/Android validation (connected-extra): in_progress/pending
+- compatibility / API 34 scoped native compatibility: completed/success
+- Kotlin/Android validation (motion): in_progress/pending
+- compatibility / API 30 scoped native compatibility: in_progress/pending
+- Kotlin/Android validation (viewport / large-text): in_progress/pending
+- Kotlin/Android validation (viewport / standard): in_progress/pending
+- repair-acceptance / characterize (reindex-recovery-restart): in_progress/pending
+- repair-acceptance / characterize (date-batch): in_progress/pending
+- repair-acceptance / characterize (burst-batch): in_progress/pending
+- repair-acceptance / targeted-jvm: completed/skipped
+
 ## 2026-12-30 — A2 checkpoint AS / integrated failure reconciliation and independent validation correction
 
 Phase 1/4 — corrective pre-CI reconciliation, 1/5 audit milestones. Checkpoint AS: integrated 52640497709 at exact 7928b9e terminal FAILURE, 9/11 required jobs PASS, optional targeted JVM intentionally skipped. API30 and API34 exact 4/4 methods each PASS, regular extra/motion 32/32 PASS, nine recovery stages, both viewports, Date and reindex restart PASS. Primary 218 JVM/42 native NOT_RUN due exact Robolectric JAR Maven 429 after bounded retries. Burst provider subset/all/denial/review-changed/user-stop/replay/reopen traces succeeded, but actual MainActivity first Burst review failed: similarityResultsList missing after category input. Product cause not established; no UI or media mutation correction inferred. Test-only observer refresh and failure-state diagnostics plus workflow scheduling independence implemented; full mandatory checks retained. Exact checker local syntax/hash and six synthetic gate cases PASS, workflow 47 named steps/inline commands retained; full current checkout/Gradle/Android tests NOT_RUN locally. Matrix 54 PASS/61 PARTIAL/2 NE/5 NA. No release, no user action.
