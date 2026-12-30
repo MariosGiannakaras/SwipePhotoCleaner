@@ -95,53 +95,9 @@ jobs:
       - name: Provision security-pinned protobuf runtime (bounded transient download retry)
         run: bash tools/prepare-protobuf.sh
       - name: Provision exact Android test runtime dependencies (D24 preflight)
+        id: android_runtime
         if: matrix.lane != 'viewport'
         run: bash tools/prepare-d24-runtime.sh
-      - name: Provision exact unit-test runtime (bounded pinned artifact download retry)
-        if: matrix.lane == 'connected'
-        run: bash tools/prepare-unit-test-runtime.sh
-      # Source compilation and lint do not need the Robolectric runtime SDK.
-      # Keep their evidence independently visible if Maven Central is unavailable.
-      - name: Compile app, unit and instrumented Kotlin and lint (no APK)
-        if: matrix.lane == 'connected'
-        run: gradle :app:prepareDebugSimilarityModel :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileDebugAndroidTestKotlin :app:lintDebug :app:processReleaseManifestForPackage --no-daemon --stacktrace
-      - name: Verify final merged release manifest (no APK)
-        if: matrix.lane == 'connected'
-        run: |
-          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 27 --version 0.1.26 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
-      - name: Check compiled AndroidJUnit4 test method signatures
-        if: matrix.lane == 'connected'
-        run: python3 tools/check-android-test-signatures.py
-      - name: Provision pinned Robolectric SDK (bounded transient download retry)
-        if: matrix.lane == 'connected'
-        run: bash tools/prepare-robolectric-sdk.sh
-      - name: Run JVM unit tests (no APK)
-        if: matrix.lane == 'connected'
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
-      - name: Summarize JUnit counts and failure causes
-        id: jvm_summary
-        if: always() && matrix.lane == 'connected'
-        shell: bash
-        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 218 --reports app/build/test-results/testDebugUnitTest
-      # Step outputs in the next step's name are readable via the Jobs API
-      # even when the full (PNG-heavy) job logs cannot be retrieved.
-      - name: 'JVM evidence ${{ steps.jvm_summary.outputs.counts }}'
-        if: always() && matrix.lane == 'connected'
-        run: 'true'
-      - name: 'JVM test inventory ${{ steps.jvm_summary.outputs.inventory }} integrity=${{ steps.jvm_summary.outputs.report_integrity }}'
-        if: always() && matrix.lane == 'connected'
-        run: 'true'
-      - name: 'JVM audit regressions ${{ steps.jvm_summary.outputs.cases }}'
-        if: always() && matrix.lane == 'connected'
-        run: 'true'
-      - name: 'JVM failure 1 ${{ steps.jvm_summary.outputs.failure_1 }}'
-        if: always() && matrix.lane == 'connected' && steps.jvm_summary.outputs.failure_1 != 'NONE'
-        run: 'true'
-      - name: 'JVM failure 2 ${{ steps.jvm_summary.outputs.failure_2 }} additional=${{ steps.jvm_summary.outputs.additional_failures }}'
-        if: always() && matrix.lane == 'connected' && steps.jvm_summary.outputs.failure_2 != 'NONE'
-        run: 'true'
-      # Unit test and lint results remain visible in the GitHub Actions job logs.
-      # Do not upload transient reports: this repo's Actions artifact quota is exhausted.
       - name: Enable hardware-accelerated Android emulator
         if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction')
         shell: bash
@@ -404,6 +360,57 @@ jobs:
         run: python3 tools/summarize-ci-evidence.py native --stage-profile motion-launch --stages "$RUNNER_TEMP/spc-motion-launch-stages.txt"
       - name: 'Motion launch evidence ${{ steps.motion_launch_summary.outputs.stages }}'
         if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'motion'
+        run: 'true'
+      # Native tests must not be prevented by an unrelated JVM-only download.
+      # Independent JVM steps still fail the job on any failure, including 429 exhaustion.
+      - name: Provision exact unit-test runtime (bounded pinned artifact download retry)
+        id: unit_runtime
+        if: ${{ !cancelled() && matrix.lane == 'connected' && steps.android_runtime.outcome == 'success' }}
+        run: bash tools/prepare-unit-test-runtime.sh
+      # Source compilation and lint do not need the Robolectric runtime SDK.
+      # Keep their evidence independently visible if Maven Central is unavailable.
+      - name: Compile app, unit and instrumented Kotlin and lint (no APK)
+        id: compile_lint
+        if: ${{ !cancelled() && matrix.lane == 'connected' && steps.unit_runtime.outcome == 'success' }}
+        run: gradle :app:prepareDebugSimilarityModel :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileDebugAndroidTestKotlin :app:lintDebug :app:processReleaseManifestForPackage --no-daemon --stacktrace
+      - name: Verify final merged release manifest (no APK)
+        id: release_manifest
+        if: ${{ !cancelled() && matrix.lane == 'connected' && steps.compile_lint.outcome == 'success' }}
+        run: |
+          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 27 --version 0.1.26 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
+      - name: Check compiled AndroidJUnit4 test method signatures
+        id: compiled_signatures
+        if: ${{ !cancelled() && matrix.lane == 'connected' && steps.release_manifest.outcome == 'success' }}
+        run: python3 tools/check-android-test-signatures.py
+      - name: Provision pinned Robolectric SDK (bounded transient download retry)
+        id: robolectric_sdk
+        if: ${{ !cancelled() && matrix.lane == 'connected' && steps.compiled_signatures.outcome == 'success' }}
+        run: bash tools/prepare-robolectric-sdk.sh
+      - name: Run JVM unit tests (no APK)
+        id: jvm_tests
+        if: ${{ !cancelled() && matrix.lane == 'connected' && steps.robolectric_sdk.outcome == 'success' }}
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+      - name: Summarize JUnit counts and failure causes
+        id: jvm_summary
+        if: always() && matrix.lane == 'connected'
+        shell: bash
+        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 218 --reports app/build/test-results/testDebugUnitTest
+      # Step outputs in the next step's name are readable via the Jobs API
+      # even when the full (PNG-heavy) job logs cannot be retrieved.
+      - name: 'JVM evidence ${{ steps.jvm_summary.outputs.counts }}'
+        if: always() && matrix.lane == 'connected'
+        run: 'true'
+      - name: 'JVM test inventory ${{ steps.jvm_summary.outputs.inventory }} integrity=${{ steps.jvm_summary.outputs.report_integrity }}'
+        if: always() && matrix.lane == 'connected'
+        run: 'true'
+      - name: 'JVM audit regressions ${{ steps.jvm_summary.outputs.cases }}'
+        if: always() && matrix.lane == 'connected'
+        run: 'true'
+      - name: 'JVM failure 1 ${{ steps.jvm_summary.outputs.failure_1 }}'
+        if: always() && matrix.lane == 'connected' && steps.jvm_summary.outputs.failure_1 != 'NONE'
+        run: 'true'
+      - name: 'JVM failure 2 ${{ steps.jvm_summary.outputs.failure_2 }} additional=${{ steps.jvm_summary.outputs.additional_failures }}'
+        if: always() && matrix.lane == 'connected' && steps.jvm_summary.outputs.failure_2 != 'NONE'
         run: 'true'
       # Capture resolved dependency evidence in the same integrated batch.
       # This read-only report runs after existing tests; no APK artifact or

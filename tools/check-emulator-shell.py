@@ -50,4 +50,30 @@ if len(setup) != 2 or not setup[0].startswith("df -h ") or not setup[1].startswi
 for command in setup:
     subprocess.run(["sh", "-n", "-c", command], check=True)
 subprocess.run(["bash", "-n", "tools/run-m07-emulator-lane.sh"], check=True)
+# A failed JVM-only download must not suppress the independent native lane.
+# No continue-on-error and no relaxed test/summary gates.
+def unique_step(name):
+    marker = "      - name: " + name
+    matches = [i for i, line in enumerate(lines) if line == marker]
+    if len(matches) != 1:
+        sys.exit(f"Expected one workflow step {name}, found {len(matches)}")
+    return matches[0]
+
+native = unique_step("Run on actual Android 37 MediaStore in disposable emulator")
+unit = unique_step("Provision exact unit-test runtime (bounded pinned artifact download retry)")
+compile_lint = unique_step("Compile app, unit and instrumented Kotlin and lint (no APK)")
+jvm = unique_step("Run JVM unit tests (no APK)")
+if not native < unit < compile_lint < jvm:
+    sys.exit("JVM-only prerequisites must follow native execution, with full checks retained")
+for step, prior in (
+    (unit, "android_runtime"),
+    (compile_lint, "unit_runtime"),
+    (unique_step("Verify final merged release manifest (no APK)"), "compile_lint"),
+    (unique_step("Check compiled AndroidJUnit4 test method signatures"), "release_manifest"),
+    (unique_step("Provision pinned Robolectric SDK (bounded transient download retry)"), "compiled_signatures"),
+    (jvm, "robolectric_sdk"),
+):
+    condition = "        if: ${{ !cancelled() && matrix.lane == 'connected' && steps." + prior + ".outcome == 'success' }}"
+    if lines[step + 2] != condition:
+        sys.exit(f"Unexpected independent validation condition at line {step + 1}")
 print(f"EMULATOR_SHELL_PREFLIGHT_PASS commands={checked} prelaunch={len(setup)}")

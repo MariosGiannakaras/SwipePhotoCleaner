@@ -1365,9 +1365,29 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 openUnifiedCompareScope(device, setOf(SortScope.folderKey(selected.volume, selected.path)))
                 startUnifiedCompare(device)
                 fun revealBurstAction(tag: String) {
-                    // The exact action is in a bounded LazyColumn; the chip count
-                    // alone does not establish that its card action is visible.
-                    findVisibleListNode(device, "similarityResultsList", By.res(tag), tag)
+                    // Refresh the actual native tree before searching a possibly
+                    // replaced category subtree. Do not retry the category click
+                    // or rescan invalidated results to manufacture success.
+                    freshNativeRoot(InstrumentationRegistry.getInstrumentation().uiAutomation)?.recycle()
+                    findVisibleListNode(device, "similarityResultsList", By.res(tag), tag) {
+                        val window = nativeWindowEvidence("galleryCompare", "similarity", "comparison",
+                            "burstUngroup")
+                        val scanState = runCatching {
+                            var observed = "activity unavailable"
+                            scenario.onActivity { activity ->
+                                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession
+                                val scan = session.combined
+                                val result = scan.result
+                                observed = "category=${session.category}, generation=${scan.attemptGeneration}, " +
+                                    "input=${scan.input != null}, result=${result != null}, " +
+                                    "progress=${scan.progress?.stage}, failed=${scan.failed}, cancelled=${scan.cancelled}, " +
+                                    "burst=${result?.burst?.completion}, groups=${result?.burst?.groups?.size}, " +
+                                    "expectedGroup=${result?.burst?.groups?.any { it.id == group.id }}"
+                            }
+                            observed
+                        }.getOrElse { "state unavailable: ${it.javaClass.simpleName}" }
+                        "$window; $scanState"
+                    }
                 }
                 fun openReview(capture: Boolean = false) {
                     startUnifiedCompare(device)
