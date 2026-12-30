@@ -6192,19 +6192,41 @@ class MediaStoreDeviceTest {
                     assertTrue(device.click(x, y))
                 }
                 val scopedKey = SortScope(folders = setOf(SortScope.folderKey(MediaStore.VOLUME_EXTERNAL_PRIMARY, path))).cursorKey(key)
-                suspend fun awaitJump(uri: Uri) {
+                val observedSortUris = images.toMutableSet()
+                suspend fun awaitJump(step: String, uri: Uri) {
                     val expectedId = android.content.ContentUris.parseId(uri)
                     val tag = "sortPhoto:$uri"
                     val until = SystemClock.uptimeMillis() + 15_000L
-                    var ready = false
+                    var ready: Boolean
+                    var lastObservation: String
                     do {
                         val node = freshNativeNodes(setOf(tag))[tag]
                         val saved = dao.progressFor(scopedKey)
                         ready = node?.enabled == true && node.stateDescription == "Ready to swipe" &&
                             saved?.anchorId == expectedId && saved.anchorVolume == MediaStore.VOLUME_EXTERNAL_PRIMARY
+                        lastObservation = "nodeState=${node?.stateDescription} nodeEnabled=${node?.enabled} " +
+                            "anchorId=${saved?.anchorId} anchorVolume=${saved?.anchorVolume} " +
+                            "anchorCaptureMs=${saved?.anchorCaptureMs}"
                         if (!ready) SystemClock.sleep(150)
                     } while (!ready && SystemClock.uptimeMillis() < until)
-                    assertTrue("Exact cursor and swipe-ready card must agree after jump", ready)
+                    if (!ready) {
+                        // Do not change the timeout, click again, or waive either
+                        // assertion. Distinguish an incorrect persisted cursor,
+                        // an unsettled/missing card and an unexpected route.
+                        // All listed URIs are disposable fixture identities.
+                        val observed = runCatching {
+                            val tags = observedSortUris.mapTo(mutableSetOf()) { "sortPhoto:$it" } +
+                                setOf("sortBrowseGrid", "sortPhotoStage", "homeList", "sortPending")
+                            freshNativeNodes(tags).entries.joinToString(";") { (id, node) ->
+                                "$id=${node.stateDescription}/enabled:${node.enabled}"
+                            }
+                        }.getOrElse { "unavailable:${it.javaClass.simpleName}" }
+                        val window = runCatching { foregroundSnapshot(device) }
+                            .getOrElse { "unavailable:${it.javaClass.simpleName}" }.take(400)
+                        assertTrue("Exact cursor and swipe-ready card must agree after jump " +
+                            "step=$step expectedId=$expectedId expectedVolume=${MediaStore.VOLUME_EXTERNAL_PRIMARY} " +
+                            "scope=$scopedKey last=[$lastObservation] visible=[$observed] $window", ready)
+                    }
                 }
                 openLocalDecisions()
                 awaitNativeAction(device, "sortBrowseAlbum", "Browse album", enabled = true, stableForMs = 200L)
@@ -6216,15 +6238,15 @@ class MediaStoreDeviceTest {
                 awaitNativeAction(device, "sortBrowseTile:$old", "scope_old_$token.jpg", enabled = true, stableForMs = 200L)
                 captureVisualEvidence("sort-browse-album")
                 jumpAction("sortBrowseTile:$old", "scope_old_$token.jpg")
-                awaitJump(old)
+                awaitJump("initial-browse-old", old)
                 openLocalDecisions()
                 jumpAction("sortBrowseAlbum", "Browse album")
                 assertNotNull(device.wait(Until.findObject(By.res("sortBrowseGrid")), 12_000))
                 device.pressBack()
-                awaitJump(old)
+                awaitJump("cancel-browser-keeps-old", old)
                 openLocalDecisions()
                 jumpAction("sortGoToStart", "Go to start")
-                awaitJump(recent)
+                awaitJump("initial-go-to-start", recent)
 
                 // Real foreground MediaStore publication after an explicit end.
                 // The observer must reveal the new eligible card and persist its
@@ -6232,7 +6254,7 @@ class MediaStoreDeviceTest {
                 openLocalDecisions()
                 jumpAction("sortBrowseAlbum", "Browse album")
                 jumpAction("sortBrowseTile:$old", "scope_old_$token.jpg")
-                awaitJump(old)
+                awaitJump("before-first-terminal", old)
                 openLocalDecisions()
                 jumpAction("sortSkipToEnd", "Skip to end")
                 awaitText("End of session · 2 unclassified")
@@ -6251,6 +6273,7 @@ class MediaStoreDeviceTest {
                 jumpAction("sortBrowseAlbum", "Browse album")
                 assertNotNull(device.wait(Until.findObject(By.res("sortBrowseGrid")), 12_000))
                 val late = create("scope_late_$token.jpg", path, Color.CYAN)
+                observedSortUris += late
                 val lateHash = hash(late)
                 val lateMetadata = metadata(late)
                 try {
@@ -6259,7 +6282,7 @@ class MediaStoreDeviceTest {
                         expectedState = "Current card", minTargetDp = 48)
                     assertNotNull(device.wait(Until.findObject(By.text("3 cards · Newest first")), 12_000))
                     device.pressBack()
-                    awaitJump(late)
+                    awaitJump("live-insertion-browser-return", late)
                     captureVisualEvidence("sort-live-new-card")
                     val (rx, ry) = awaitNativeAction(device, "sortPending", "Pending folders (0)",
                         enabled = true, stableForMs = 300L)
@@ -6267,7 +6290,7 @@ class MediaStoreDeviceTest {
                     awaitText("ScopeLeft$token (0)").click()
                     awaitText("No pending photos")
                     device.pressBack()
-                    awaitJump(late)
+                    awaitJump("live-card-review-return", late)
                     assertNull(dao.pendingFor(late.toString()))
                     assertNull(dao.keptFor(late.toString()))
                     assertEquals(lateHash, hash(late))
@@ -6282,13 +6305,13 @@ class MediaStoreDeviceTest {
                 openLocalDecisions()
                 jumpAction("sortBrowseAlbum", "Browse album")
                 jumpAction("sortBrowseTile:$old", "scope_old_$token.jpg")
-                awaitJump(old)
+                awaitJump("browse-old-after-late-removal", old)
                 openLocalDecisions()
                 jumpAction("sortSkipToEnd", "Skip to end")
                 awaitText("End of session · 2 unclassified")
                 requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 12_000)).click()
                 findHomeNode(device, By.res("pairSort:$id").enabled(true), "Reopen exact album").click()
-                awaitJump(recent)
+                awaitJump("fresh-home-reopen-from-terminal", recent)
                 // A fresh reopen also persists its first eligible card before
                 // any swipe. Review return cannot resurrect the saved END.
                 val (reopenX, reopenY) = awaitNativeAction(device, "sortPending", "Pending folders (0)",
@@ -6297,14 +6320,14 @@ class MediaStoreDeviceTest {
                 awaitText("ScopeLeft$token (0)").click()
                 awaitText("No pending photos")
                 device.pressBack()
-                awaitJump(recent)
+                awaitJump("reopened-card-review-return", recent)
                 // The last eligible card can be deferred with an earlier
                 // unclassified card still present. Recreation is not a new
                 // visit and must not reopen that earlier card automatically.
                 openLocalDecisions()
                 jumpAction("sortBrowseAlbum", "Browse album")
                 jumpAction("sortBrowseTile:$old", "scope_old_$token.jpg")
-                awaitJump(old)
+                awaitJump("browse-old-before-defer", old)
                 openLocalDecisions()
                 awaitText("Decide later").click()
                 awaitText("End of session · 1 unclassified")
@@ -6320,10 +6343,10 @@ class MediaStoreDeviceTest {
                 awaitText("1 deferred")
                 assertEquals("defer", dao.activeEventFor(old.toString())?.action)
                 requireNotNull(device.wait(Until.findObject(By.desc("Undo").enabled(true)), 12_000)).click()
-                awaitJump(old)
+                awaitJump("undo-defer-after-recreate", old)
                 openLocalDecisions()
                 jumpAction("sortGoToStart", "Go to start")
-                awaitJump(recent)
+                awaitJump("final-go-to-start", recent)
                 assertNull(dao.pendingFor(old.toString()))
                 assertNull(dao.pendingFor(recent.toString()))
                 assertNull(dao.keptFor(old.toString()))
