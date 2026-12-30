@@ -416,6 +416,94 @@ class MediaOperationsRobolectricTest {
         assertNull(reconciled?.expectedName)
         assertNull(reconciled?.expectedSha256)
         assertNotNull(reconciled?.errorMessage)
+
+        // A read/open failure before the journal must not prevent a later
+        // independent item from completing, or count the failed item as moved.
+        val unreadable = photo(510)
+        val following = photo(511)
+        database.dao().savePending(unreadable)
+        database.dao().savePending(following)
+        val unreadableFile = provider.items.getValue(510)
+        val followingFile = provider.items.getValue(511)
+        val unreadableBytes = unreadableFile.file.readBytes()
+        val followingBytes = followingFile.file.readBytes()
+        val beforeReadFailure = provider.updateCount
+        provider.beforeNextRead[510] = { throw java.io.FileNotFoundException("Synthetic source read refusal") }
+        val readFailure = operations.executeAfterConsent(listOf(unreadable, following), false)
+        assertEquals(1, readFailure.completed)
+        assertEquals(2, readFailure.total)
+        assertNotNull(readFailure.lastError)
+        assertFalse("Read failure injection must have run", provider.beforeNextRead.containsKey(510))
+        val failedRead = requireNotNull(database.dao().pendingFor(unreadable.photoUri))
+        assertEquals("failed", failedRead.operationState)
+        assertNull(failedRead.expectedName)
+        assertNull(failedRead.expectedSha256)
+        assertNotNull(failedRead.errorMessage)
+        assertEquals(unreadable.originalPath, unreadableFile.path)
+        assertEquals(unreadable.originalName, unreadableFile.name)
+        assertArrayEquals(unreadableBytes, unreadableFile.file.readBytes())
+        assertNull(database.dao().pendingFor(following.photoUri))
+        assertEquals(following.destinationPath, followingFile.path)
+        assertArrayEquals(followingBytes, followingFile.file.readBytes())
+        assertEquals(beforeReadFailure + 1, provider.updateCount)
+
+        // Failure at the last reversible hash read, after journal creation,
+        // must release that journal rather than submit a provider update.
+        val late = photo(512)
+        val lateFile = provider.items.getValue(512)
+        val lateBytes = lateFile.file.readBytes()
+        database.dao().savePending(late)
+        val beforeLateFailure = provider.updateCount
+        val lateFailure = MediaOperations(context, database.dao(),
+            versionFor = { "synthetic-db" }, beforeProviderUpdate = {
+                provider.beforeNextRead[512] = { throw java.io.FileNotFoundException("Synthetic late read refusal") }
+            }).executeAfterConsent(listOf(late), false)
+        assertEquals(0, lateFailure.completed)
+        assertNotNull(lateFailure.lastError)
+        assertFalse(provider.beforeNextRead.containsKey(512))
+        val failedLate = requireNotNull(database.dao().pendingFor(late.photoUri))
+        assertEquals("failed", failedLate.operationState)
+        assertNull(failedLate.expectedName)
+        assertNull(failedLate.expectedSha256)
+        assertNotNull(failedLate.errorMessage)
+        assertEquals(beforeLateFailure, provider.updateCount)
+        assertEquals(late.originalPath, lateFile.path)
+        assertEquals(late.originalName, lateFile.name)
+        assertArrayEquals(lateBytes, lateFile.file.readBytes())
+
+        // Simulate storage exhaustion at the provider update call itself.
+        // An exception is not evidence that no physical write took place:
+        // preserve the journal until fresh source identity and bytes prove it.
+        val full = photo(513)
+        val fullFile = provider.items.getValue(513)
+        val fullBytes = fullFile.file.readBytes()
+        database.dao().savePending(full)
+        provider.fullUpdates.add(513)
+        val beforeFull = provider.updateCount
+        val outcomeFull = operations.executeAfterConsent(listOf(full), false)
+        assertEquals(0, outcomeFull.completed)
+        assertNotNull(outcomeFull.lastError)
+        assertEquals(1, provider.fullUpdateAttempts)
+        assertEquals(beforeFull, provider.updateCount)
+        val unresolvedFull = requireNotNull(database.dao().pendingFor(full.photoUri))
+        assertEquals("in_flight", unresolvedFull.operationState)
+        assertTrue(unresolvedFull.operationLocked)
+        assertEquals(full.originalName, unresolvedFull.expectedName)
+        val digest = MessageDigest.getInstance("SHA-256").digest(fullBytes)
+            .joinToString("") { "%02x".format(it) }
+        assertEquals(digest, unresolvedFull.expectedSha256)
+        assertEquals(full.originalPath, fullFile.path)
+        assertEquals(full.originalName, fullFile.name)
+        assertArrayEquals(fullBytes, fullFile.file.readBytes())
+        operations.reconcileInterrupted()
+        val retryable = requireNotNull(database.dao().pendingFor(full.photoUri))
+        assertEquals("pending", retryable.operationState)
+        assertNull(retryable.expectedName)
+        assertNull(retryable.expectedSha256)
+        assertNotNull(retryable.errorMessage)
+        assertEquals("Reconciliation must not automatically retry", 1, provider.fullUpdateAttempts)
+        assertEquals(beforeFull, provider.updateCount)
+        assertArrayEquals(fullBytes, fullFile.file.readBytes())
     }
 
     @Test fun systemTrashedPhotoIsReconciledWithoutPermanentDeletion() = runBlocking {
@@ -842,6 +930,8 @@ class MediaOperationsRobolectricTest {
     private class SyntheticMediaProvider : ContentProvider() {
         val items = mutableMapOf<Long, FakePhoto>()
         val failUpdates = mutableSetOf<Long>()
+        val fullUpdates = mutableSetOf<Long>()
+        var fullUpdateAttempts = 0
         val deniedQueries = mutableSetOf<Long>()
         val beforeNextRead = mutableMapOf<Long, (FakePhoto) -> Unit>()
         var updateCount = 0
@@ -857,6 +947,10 @@ class MediaOperationsRobolectricTest {
         ): Int {
             val id = uri.lastPathSegment?.toLongOrNull() ?: return 0
             if (id in failUpdates) return 0
+            if (id in fullUpdates) {
+                fullUpdateAttempts++
+                throw android.database.sqlite.SQLiteFullException("Synthetic provider storage full")
+            }
             val photo = items[id] ?: return 0
             updateCount++
             photo.path = values?.getAsString(MediaStore.MediaColumns.RELATIVE_PATH) ?: photo.path

@@ -38,7 +38,7 @@ jobs:
         run: |
           bash tools/prepare-protobuf.sh
           bash tools/prepare-d24-runtime.sh
-          gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=2 --stacktrace
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug --no-daemon --max-workers=2 --stacktrace
           python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 27 --version 0.1.26 --debug
       - name: Enable hardware-accelerated emulator
         shell: bash
@@ -46,7 +46,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Run existing provider and Home tests on older Android
+      - name: Run existing provider, Home and permission transition tests on older Android
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: ${{ matrix.api }}

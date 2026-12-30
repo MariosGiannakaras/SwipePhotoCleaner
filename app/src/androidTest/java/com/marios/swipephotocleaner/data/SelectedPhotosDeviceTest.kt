@@ -200,11 +200,11 @@ class SelectedPhotosDeviceTest {
         return hash.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 255) }
     }
 
-    private suspend fun stageDurableQueuedPhotoBeforeRealRevocation() {
+    private suspend fun stageDurableQueuedPhotoBeforeRealRevocation(readPermission: String = Manifest.permission.READ_MEDIA_IMAGES) {
         val prefs = persistedRevocationFixture()
         assertFalse("Old synthetic fixture must not be reused", prefs.contains("uri"))
         assertEquals(PackageManager.PERMISSION_GRANTED,
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
+            ContextCompat.checkSelfPermission(context, readPermission))
         val created = requireNotNull(resolver.call(fixture, "create", null, null))
         val uri = Uri.parse(requireNotNull(created.getString("uri")))
         val gallery = MediaCatalog(context).loadPhotos()
@@ -233,12 +233,13 @@ class SelectedPhotosDeviceTest {
         println("M06_REAL_REVOKE_STAGE_READY durable queued foreign synthetic JPEG")
     }
 
-    private suspend fun verifyDurableQueueWhileReallyRevoked() {
+    private suspend fun verifyDurableQueueWhileReallyRevoked(readPermission: String = Manifest.permission.READ_MEDIA_IMAGES) {
         assertEquals(PackageManager.PERMISSION_DENIED,
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
-        assertEquals(PackageManager.PERMISSION_DENIED,
-            ContextCompat.checkSelfPermission(
-                context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+            ContextCompat.checkSelfPermission(context, readPermission))
+        if (android.os.Build.VERSION.SDK_INT >= 34)
+            assertEquals(PackageManager.PERMISSION_DENIED,
+                ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
         val uri = Uri.parse(requireNotNull(persistedRevocationFixture().getString("uri", null)))
         val pending = requireNotNull(AppDatabase.get(context).dao().pendingFor(uri.toString())) {
             "Actual Android revocation must never lose the disk-backed queue"
@@ -281,7 +282,7 @@ class SelectedPhotosDeviceTest {
         println("M06_REAL_REVOKE_DENIED_PASS URI inaccessible, durable pending row intact")
     }
 
-    private suspend fun verifyQueuedPhotoAfterActualRegrant() {
+    private suspend fun verifyQueuedPhotoAfterActualRegrant(readPermission: String = Manifest.permission.READ_MEDIA_IMAGES) {
         val prefs = persistedRevocationFixture()
         val uri = Uri.parse(requireNotNull(prefs.getString("uri", null)))
         val expectedHash = requireNotNull(prefs.getString("sha256", null))
@@ -290,7 +291,7 @@ class SelectedPhotosDeviceTest {
         val dao = AppDatabase.get(context).dao()
         try {
             assertEquals(PackageManager.PERMISSION_GRANTED,
-                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
+                ContextCompat.checkSelfPermission(context, readPermission))
             val pending = requireNotNull(dao.pendingFor(uri.toString()))
             assertEquals("Restored access must not auto-execute user decision",
                 "pending", pending.operationState)
@@ -554,7 +555,77 @@ class SelectedPhotosDeviceTest {
         Log.i("M06_PARTIAL", "SPC_NOTIFICATION_DENIED_OPERATION_PASS")
     }
 
+    /** Separate older-API runner phases, only on the fresh hosted emulator.
+     * API34 limited-empty is a shell-granted selected permission without a
+     * picker selection; it does not claim that a real picker was exercised. */
+    private suspend fun verifyOlderApiPermissionPhase(phase: String) {
+        val api = android.os.Build.VERSION.SDK_INT
+        require(api == 30 || api == 34)
+        require(phase in setOf("stage", "denied", "limited-empty", "restored"))
+        val photoPermission = if (api == 30) Manifest.permission.READ_EXTERNAL_STORAGE
+            else Manifest.permission.READ_MEDIA_IMAGES
+        val photoKind = com.marios.swipephotocleaner.core.MediaKind.PHOTO
+        val videoKind = com.marios.swipephotocleaner.core.MediaKind.VIDEO
+        assertFalse("Compatibility fixture must not have All files access",
+            android.os.Environment.isExternalStorageManager())
+        fun assertAccess(photo: MediaAccess, video: MediaAccess) {
+            assertEquals(photo, mediaReadAccess(context, photoKind))
+            assertEquals(video, mediaReadAccess(context, videoKind))
+        }
+        suspend fun verifyRefusal(limited: Boolean) {
+            val dao = AppDatabase.get(context).dao()
+            val uri = Uri.parse(requireNotNull(persistedRevocationFixture().getString("uri", null)))
+            val pending = requireNotNull(dao.pendingFor(uri.toString()))
+            assertEquals("pending", pending.operationState)
+            // Confirm the foreign row itself is hidden under the real grant.
+            // A provider exception is not evidence that the whole library is empty.
+            val result = runCatching { MediaCatalog(context).loadPhotos() }
+            result.getOrNull()?.let { assertTrue(it.none { row -> row.uri == uri }) }
+            if (limited) assertTrue("Limited permission must return a bounded visible catalog", result.isSuccess)
+            val ops = MediaOperations(context, dao)
+            val moveFailure = runCatching {
+                ops.prepareConsentRequest(listOf(pending), false, pending.destinationPath)
+            }.exceptionOrNull()
+            assertTrue(moveFailure is IllegalStateException &&
+                moveFailure.message.orEmpty().contains("Full photo access is required"))
+            if (!limited) {
+                val trash = pending.copy(target = "trash", destinationPath = null)
+                val trashFailure = runCatching { ops.prepareTrashRequest(listOf(trash)) }.exceptionOrNull()
+                assertTrue(trashFailure is IllegalStateException &&
+                    trashFailure.message.orEmpty().contains("Media access has changed"))
+            }
+            assertEquals("Refused operation must not alter queued decision", pending, dao.pendingFor(uri.toString()))
+        }
+        when (phase) {
+            "stage" -> {
+                assertAccess(MediaAccess.FULL, if (api == 30) MediaAccess.FULL else MediaAccess.DENIED)
+                stageDurableQueuedPhotoBeforeRealRevocation(photoPermission)
+            }
+            "denied" -> {
+                assertAccess(MediaAccess.DENIED, MediaAccess.DENIED)
+                verifyRefusal(limited = false)
+                verifyDurableQueueWhileReallyRevoked(photoPermission)
+            }
+            "limited-empty" -> {
+                require(api == 34)
+                assertEquals(PackageManager.PERMISSION_GRANTED,
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+                assertAccess(MediaAccess.LIMITED, MediaAccess.LIMITED)
+                verifyRefusal(limited = true)
+            }
+            "restored" -> {
+                assertAccess(MediaAccess.FULL, if (api == 30) MediaAccess.FULL else MediaAccess.DENIED)
+                verifyQueuedPhotoAfterActualRegrant(photoPermission)
+            }
+        }
+        Log.i("SPC_COMPAT_ACCESS", "AUDIT_COMPAT_ACCESS_PHASE_PASS api=$api phase=$phase")
+    }
+
     @Test fun realUserSelectedOnlyOneForeignJpegIsVisible() = runBlocking {
+        InstrumentationRegistry.getArguments().getString("spc_compat_access_phase")?.let { phase ->
+            verifyOlderApiPermissionPhase(phase)
+            return@runBlocking
+        }
         // The external CI shell invokes this same isolated test in three extra
         // Android OS permission states, preserving its Room + fixture data.
         when (InstrumentationRegistry.getArguments().getString("m06_live_consent_phase")) {
