@@ -7163,6 +7163,85 @@ class MediaStoreDeviceTest {
                     val done = awaitNativeAction(device, "reviewSelectionToggle", "Done", enabled = true)
                     assertTrue(device.click(done.first, done.second))
                     awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true)
+                    // Physical edge gesture only when the real emulator is in
+                    // gesture navigation. Never turn on a different global mode
+                    // or mistake an ordinary KEYCODE_BACK for predictive progress.
+                    val navMode = device.executeShellCommand("settings get secure navigation_mode").trim()
+                    val leftInset = AtomicInteger()
+                    scenario.onActivity { activity ->
+                        leftInset.set(activity.window.decorView.rootWindowInsets
+                            ?.getInsets(WindowInsets.Type.systemGestures())?.left ?: 0)
+                    }
+                    val safeMode = if (navMode in setOf("0", "1", "2")) navMode else "unknown"
+                    if (navMode == "2" && leftInset.get() > 0) {
+                        fun gridBounds(): Rect? = freshNativeNodes(setOf("reviewGrid"))["reviewGrid"]?.bounds
+                        val neutral = requireNotNull(gridBounds()) { "Native Review grid missing before Back gesture" }
+                        fun injectBack(action: Int, x: Float, y: Float, downTime: Long) {
+                            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+                            try {
+                                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                                assertTrue("Android refused Back pointer action=$action",
+                                    instrumentation.uiAutomation.injectInputEvent(event, true))
+                            } finally { event.recycle() }
+                        }
+                        fun gesture(cancel: Boolean): Int {
+                            val startX = 1f
+                            val y = device.displayHeight / 2f
+                            val down = SystemClock.uptimeMillis()
+                            var active = true
+                            var x = startX
+                            var shrink = 0
+                            injectBack(MotionEvent.ACTION_DOWN, x, y, down)
+                            try {
+                                for (step in 1..8) {
+                                    SystemClock.sleep(45)
+                                    x = startX + device.displayWidth * .5f * step / 8f
+                                    injectBack(MotionEvent.ACTION_MOVE, x, y, down)
+                                }
+                                val deadline = SystemClock.uptimeMillis() + 2000L
+                                do {
+                                    val held = gridBounds()
+                                    if (held != null) {
+                                        shrink = maxOf(shrink, neutral.width() - held.width(),
+                                            neutral.height() - held.height())
+                                    }
+                                    if (shrink >= 2) break
+                                    SystemClock.sleep(100)
+                                } while (SystemClock.uptimeMillis() < deadline)
+                                injectBack(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP,
+                                    x, y, down)
+                                active = false
+                            } finally {
+                                if (active) injectBack(MotionEvent.ACTION_CANCEL, x, y, down)
+                            }
+                            return shrink
+                        }
+                        val cancelledShrink = gesture(cancel = true)
+                        assertNotNull("Cancelled Back must keep the actual Review route",
+                            device.wait(Until.findObject(By.res("reviewTotalCount").text("30 pending photos")), 12_000))
+                        val restoreDeadline = SystemClock.uptimeMillis() + 6000L
+                        var restored = gridBounds()
+                        while (restored != neutral && SystemClock.uptimeMillis() < restoreDeadline) {
+                            SystemClock.sleep(100)
+                            restored = gridBounds()
+                        }
+                        assertEquals("Cancelled Back must restore original grid bounds", neutral, restored)
+                        entries.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
+                        val committedShrink = gesture(cancel = false)
+                        val destinationAfterGesture = requireNotNull(findHomeNode(device,
+                            By.res("folderPreview:${pair.rightPath}"), "Original destination after committed edge Back"))
+                        entries.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
+                        destinationAfterGesture.click()
+                        assertNotNull(device.wait(Until.findObject(By.res("reviewTotalCount").text("30 pending photos")), 12_000))
+                        awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true)
+                        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_PREDICTIVE_BACK_OBSERVED " +
+                            "mode=$safeMode left_inset=$leftInset cancel_route_retained=true cancel_bounds_restored=true " +
+                            "commit_home=true cancel_shrink_px=$cancelledShrink commit_shrink_px=$committedShrink " +
+                            "progress_observed=${cancelledShrink >= 2 && committedShrink >= 2}")
+                    } else {
+                        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_PREDICTIVE_BACK_OBSERVED " +
+                            "mode=$safeMode left_inset=$leftInset gesture=NOT_RUN")
+                    }
                     assertTrue(device.pressBack())
                     requireNotNull(findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Original destination after system Back"))
                     entries.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }

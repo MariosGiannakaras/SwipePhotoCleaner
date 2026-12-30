@@ -168,6 +168,21 @@ case "$*" in
     if [[ "${FAKE_A11Y_TRACE:-valid}" == duplicate ]]; then
         echo "I/SPC_AUDIT_A11Y: D26_SPC10_CALENDAR observed"
     fi
+    echo "I/SPC_AUDIT_A11Y: AUDIT_BATCH_STATUS_OBSERVED synthetic"
+    echo "I/SPC_AUDIT_A11Y: AUDIT_REVIEW_ROTATION_PASS synthetic"
+    if [[ "${FAKE_A11Y_TRACE:-valid}" != missing-predictive ]]; then
+        echo "I/SPC_AUDIT_A11Y: AUDIT_PREDICTIVE_BACK_OBSERVED synthetic"
+    fi
+    if [[ "${FAKE_A11Y_TRACE:-valid}" == duplicate-predictive ]]; then
+        echo "I/SPC_AUDIT_A11Y: AUDIT_PREDICTIVE_BACK_OBSERVED synthetic"
+    fi
+    echo "I/SPC_A05_PERF: AUDIT_RESOURCE_CYCLES_PASS synthetic"
+    if [[ "${FAKE_RESOURCE_TRACE:-valid}" != missing ]]; then
+        echo "I/SPC_A05_PERF: AUDIT_VIDEO_CYCLES_PASS synthetic"
+    fi
+    if [[ "${FAKE_RESOURCE_TRACE:-valid}" == duplicate ]]; then
+        echo "I/SPC_A05_PERF: AUDIT_RESOURCE_CYCLES_PASS synthetic"
+    fi
     echo "I/SPC_BATCH_NOTIFICATION: terminal status=completed checked=20 verified=20 total=20"
     echo "E/NotificationService: Package enqueue rate; Shedding com.marios.swipephotocleaner"
     case "${FAKE_REPAIR_TRACE:-valid}" in
@@ -221,6 +236,10 @@ exec "$FAKE_PYTHON" "$@"
                 ("connected", 0, 0, "wrong-repair-inventory"),
                 ("connected", 0, 0, "missing-a11y-trace"),
                 ("connected", 0, 0, "duplicate-a11y-trace"),
+                ("connected", 0, 0, "missing-predictive-trace"),
+                ("connected", 0, 0, "duplicate-predictive-trace"),
+                ("connected", 0, 0, "missing-resource-trace"),
+                ("connected", 0, 0, "duplicate-resource-trace"),
                 ("connected-extra", 0, 0, "valid"),
                 ("connected", 0, 0, "crash"),
                 ("connected-extra", 0, 0, "missing"),
@@ -264,7 +283,11 @@ exec "$FAKE_PYTHON" "$@"
                                  FAKE_REPAIR_TRACE={"missing-repair-trace": "missing",
                                                     "wrong-repair-inventory": "wrong-inventory"}.get(report_mode, "valid"),
                                  FAKE_A11Y_TRACE={"missing-a11y-trace": "missing",
-                                                  "duplicate-a11y-trace": "duplicate"}.get(report_mode, "valid")))
+                                                  "duplicate-a11y-trace": "duplicate",
+                                                  "missing-predictive-trace": "missing-predictive",
+                                                  "duplicate-predictive-trace": "duplicate-predictive"}.get(report_mode, "valid"),
+                                 FAKE_RESOURCE_TRACE={"missing-resource-trace": "missing",
+                                                      "duplicate-resource-trace": "duplicate"}.get(report_mode, "valid")))
                     self.assertEqual(result.returncode, connected_result or watcher_result, result.stdout + result.stderr)
                     if exit_code == 0:
                         if report_mode == "valid":
@@ -274,8 +297,11 @@ exec "$FAKE_PYTHON" "$@"
                                 self.assertIn("D24_OWNED_EVIDENCE_VERIFIED mode=both", result.stdout)
                         elif report_mode in ("missing-repair-trace", "wrong-repair-inventory"):
                             self.assertIn("D24_OWNED_EVIDENCE_REFUSED", result.stdout + result.stderr)
-                        elif report_mode in ("missing-a11y-trace", "duplicate-a11y-trace"):
+                        elif report_mode in ("missing-a11y-trace", "duplicate-a11y-trace",
+                                             "missing-predictive-trace", "duplicate-predictive-trace"):
                             self.assertIn("AUDIT_ACCESSIBILITY_EVIDENCE_REFUSED", result.stdout)
+                        elif report_mode in ("missing-resource-trace", "duplicate-resource-trace"):
+                            self.assertIn("AUDIT_RESOURCE_EVIDENCE_REFUSED", result.stdout)
                         elif report_mode == "crash":
                             self.assertIn("android-test.testRunFailed", result.stdout)
                         elif report_mode == "missing":
@@ -305,7 +331,17 @@ exec "$FAKE_PYTHON" "$@"
                     self.assertIn("D26_SPC09_SWITCH", accessibility)
                     self.assertIn("D26_SPC10_CALENDAR", accessibility)
                     self.assertNotIn("vendor noise", accessibility)
-                    self.assertEqual("AUDIT_ACCESSIBILITY_EVIDENCE_CAPTURED" in result.stdout,
+                    self.assertIn("AUDIT_BATCH_STATUS_OBSERVED", accessibility)
+                    self.assertIn("AUDIT_REVIEW_ROTATION_PASS", accessibility)
+                    self.assertEqual("AUDIT_PREDICTIVE_BACK_OBSERVED" in accessibility,
+                                     report_mode != "missing-predictive-trace")
+                    resource = result.stdout.split("AUDIT_RESOURCE_TRACE_BEGIN", 1)[1].split(
+                        "AUDIT_RESOURCE_TRACE_END", 1)[0]
+                    self.assertIn("AUDIT_RESOURCE_CYCLES_PASS", resource)
+                    self.assertEqual("AUDIT_VIDEO_CYCLES_PASS" in resource,
+                                     report_mode != "missing-resource-trace")
+                    self.assertNotIn("vendor noise", resource)
+                    self.assertEqual("AUDIT_ACCESSIBILITY_EVIDENCE_CAPTURED count=6" in result.stdout,
                                      lane == "connected" and exit_code == 0 and report_mode == "valid")
                     for marker in ("M07_ANDROID_CRASH_BUFFER_BEGIN", "synthetic crash buffer",
                                    "synthetic exit info", "am_crash com.marios.swipephotocleaner"):
