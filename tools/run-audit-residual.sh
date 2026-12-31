@@ -14,16 +14,44 @@ runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
 out="$(mktemp -d "$RUNNER_TEMP/spc-residual.XXXXXXXX")"
 key=data_sync_fgs_timeout_duration
 changed=0
+sync_changed=0
 old_timeout=
+old_sync=
+effective_timeout() {
+    adb shell dumpsys activity settings | tr -d '\r' | awk -v key="$key" '$1 ~ ("^" key "=") { sub("^[^=]*=", "", $1); print $1 }'
+}
+await_effective_timeout() {
+    local expected="$1" observed=""
+    for _ in $(seq 1 30); do
+        observed="$(effective_timeout)" || return 1
+        if [[ "$observed" == "$expected" ]]; then
+            echo "AUDIT_FGS_EFFECTIVE_TIMEOUT=$observed"
+            return 0
+        fi
+        sleep 1
+    done
+    echo "::error::ActivityManager effective timeout expected=$expected observed=$observed"
+    return 1
+}
+old_effective=
 cleanup() {
     local rc=$?
     if (( changed )); then
-        if [[ "$old_timeout" == null ]]; then
-            adb shell device_config delete activity_manager "$key" || rc=1
-        else
-            adb shell device_config put activity_manager "$key" "$old_timeout" || rc=1
+        local current_timeout
+        current_timeout="$(adb shell device_config get activity_manager "$key" | tr -d '\r')" || rc=1
+        if [[ "$current_timeout" != "$old_timeout" ]]; then
+            if [[ "$old_timeout" == null ]]; then
+                adb shell device_config delete activity_manager "$key" || rc=1
+            else
+                adb shell device_config put activity_manager "$key" "$old_timeout" || rc=1
+            fi
         fi
         [[ "$(adb shell device_config get activity_manager "$key" | tr -d '\r')" == "$old_timeout" ]] || rc=1
+        await_effective_timeout "$old_effective" || rc=1
+    fi
+    if (( sync_changed )); then
+        adb shell cmd device_config set_sync_disabled_for_tests "$old_sync" || rc=1
+        [[ "$(adb shell cmd device_config get_sync_disabled_for_tests | tr -d '\r')" == "$old_sync" ]] || rc=1
     fi
     if (( rc != 0 )); then
         timeout 15s adb logcat -b crash -d -v threadtime -t 100 || true
@@ -44,36 +72,55 @@ adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell pm list instrumentation | tr -d '\r' | grep -Fx "instrumentation:$runner (target=$app)"
 run_method() {
     local klass="$1" method="$2" flag="$3" rc=0
-    adb logcat -c
+    adb logcat -c || return 1
     timeout --signal=TERM --kill-after=20s 25m adb shell am instrument -w -r \
         -e class "$klass#$method" -e "$flag" true "$runner" |
         tr -d '\r' | tee "$out/$flag.txt" || rc=$?
     # Retain exact bounded synthetic observation lines even on a failed method.
-    adb logcat -d -v brief -s SPC_AUDIT_A11Y:I SPC_AUDIT_TIMEOUT:I SPC_BATCH_NOTIFICATION:I ActivityManager:I '*:S' |
-        tr -d '\r' > "$out/$flag.log"
-    grep -E 'AUDIT_(CHECKBOX_OBSERVED|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS)|FGS .*timed out:.*MediaBatchService' "$out/$flag.log" || true
-    test "$rc" = 0
+    adb logcat -d -v brief -s SPC_AUDIT_A11Y:I SPC_AUDIT_TIMEOUT:I SPC_BATCH_NOTIFICATION:I SPC_M07_GESTURE:I ActivityManager:I '*:S' |
+        tr -d '\r' > "$out/$flag.log" || return 1
+    grep -E 'AUDIT_(CHECKBOX_OBSERVED|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 40 || true
+    test "$rc" = 0 || return 1
     python3 tools/check-d24-instrumentation.py "$out/$flag.txt" "$klass" "$method"
 }
 if [[ "$lane" == audit-accessibility ]]; then
-    run_method "$app.data.SimilarityDeviceTest" bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia spc_audit_checkbox
+    # Independent observations, no retry of a failed method. A failure in
+    # one must not hide the other two. Preserve a nonzero aggregate outcome.
+    failed=0
+    run_method "$app.data.SimilarityDeviceTest" bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia spc_audit_checkbox || failed=1
     for context in comparison last-copy folder-priority keep-copy; do
-        [[ "$(grep -c "AUDIT_CHECKBOX_OBSERVED context=$context " "$out/spc_audit_checkbox.log" || true)" == 1 ]]
+        [[ "$(grep -c "AUDIT_CHECKBOX_OBSERVED context=$context " "$out/spc_audit_checkbox.log" || true)" == 1 ]] || failed=1
     done
-    # Fresh app and fixture state for the existing synthetic status observer;
-    # do not change enabled system accessibility services or grant policy.
+    # Fresh app state between independent methods, only on this disposable
+    # emulator. The grouped probe owns and cleans its own provider originals.
     adb shell am force-stop "$app"
-    run_method "$app.ui.ReviewProgressDeviceTest" runningReceiptSuppressesTransientGridAndRestoresActualPartialResult spc_audit_status_control
+    adb shell pm clear "$app" | tr -d '\r' | grep -Fx Success
+    run_method "$app.ui.ReviewProgressDeviceTest" runningReceiptSuppressesTransientGridAndRestoresActualPartialResult spc_audit_status_control || failed=1
     for marker in AUDIT_STATUS_CONTROL AUDIT_BATCH_STATUS_OBSERVED; do
-        [[ "$(grep -c "$marker " "$out/spc_audit_status_control.log" || true)" == 1 ]]
+        [[ "$(grep -c "$marker " "$out/spc_audit_status_control.log" || true)" == 1 ]] || failed=1
     done
-    echo "AUDIT_RESIDUAL_ACCESS_OBSERVATIONS_COMPLETE contexts=4 status=5 control=1"
+    adb shell am force-stop "$app"
+    adb shell pm clear "$app" | tr -d '\r' | grep -Fx Success
+    run_method "$app.data.SimilarityDeviceTest" bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia spc_audit_burst || failed=1
+    [[ "$(grep -c 'AUDIT_BURST_SEPARATE_PASS ' "$out/spc_audit_burst.log" || true)" == 1 ]] || failed=1
+    test "$failed" = 0
+    echo "AUDIT_RESIDUAL_ACCESS_OBSERVATIONS_COMPLETE contexts=4 status=5 control=1 burst=1"
 else
+    # Match the CTS timeout setup: disable remote sync only on this disposable
+    # guest and confirm the live ActivityManager value, not just stored config.
+    old_sync="$(adb shell cmd device_config get_sync_disabled_for_tests | tr -d '\r')"
+    case "$old_sync" in none|until_reboot|persistent) ;; *) echo "::error::Unknown device_config sync mode: $old_sync"; exit 1 ;; esac
     old_timeout="$(adb shell device_config get activity_manager "$key" | tr -d '\r')"
     [[ "$old_timeout" == null || "$old_timeout" =~ ^[0-9]+$ ]]
+    old_effective="$(effective_timeout)"
+    [[ "$old_effective" =~ ^[0-9]+$ ]]
+    sync_changed=1
+    adb shell cmd device_config set_sync_disabled_for_tests until_reboot
+    test "$(adb shell cmd device_config get_sync_disabled_for_tests | tr -d '\r')" = until_reboot
     changed=1
     adb shell device_config put activity_manager "$key" 15000
     test "$(adb shell device_config get activity_manager "$key" | tr -d '\r')" = 15000
+    await_effective_timeout 15000
     run_method "$app.data.MediaStoreDeviceTest" approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification spc_audit_fgs_timeout
     [[ "$(grep -c 'AUDIT_FGS_PREWRITE_TIMEOUT_PASS ' "$out/spc_audit_fgs_timeout.log" || true)" == 1 ]]
     # Android itself, not just an application result, must identify the

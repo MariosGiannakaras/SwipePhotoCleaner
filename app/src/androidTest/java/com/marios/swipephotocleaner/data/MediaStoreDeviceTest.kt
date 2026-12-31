@@ -4780,9 +4780,32 @@ class MediaStoreDeviceTest {
                     // no manual onTimeout, stopService, force-stop or media mutation.
                     val batch = requireNotNull(MediaBatchRuntime.moveStop.value).batchId
                     val deadline = SystemClock.uptimeMillis() + 60_000
-                    while (MediaBatchRuntime.busy.value && SystemClock.uptimeMillis() < deadline)
-                        SystemClock.sleep(100)
-                    assertFalse("Android timeout must retire the reserved service", MediaBatchRuntime.busy.value)
+                    var nextObservation = 0L
+                    try {
+                        while (MediaBatchRuntime.busy.value && SystemClock.uptimeMillis() < deadline) {
+                            val now = SystemClock.uptimeMillis()
+                            if (now >= nextObservation) {
+                                val state = device.executeShellCommand("am get-uid-state ${android.os.Process.myUid()}").trim()
+                                val setting = device.executeShellCommand("dumpsys activity settings")
+                                    .lineSequence().firstOrNull { it.trim().startsWith("data_sync_fgs_timeout_duration=") }?.trim()
+                                android.util.Log.i("SPC_AUDIT_TIMEOUT", "AUDIT_FGS_WAIT uid_state=$state effective=$setting")
+                                nextObservation = now + 10_000
+                            }
+                            SystemClock.sleep(100)
+                        }
+                        assertFalse("Android timeout must retire the reserved service", MediaBatchRuntime.busy.value)
+                    } catch (failure: Throwable) {
+                        // Only failure cleanup: stop before releasing the held
+                        // queue lock so the failed timeout probe cannot start writes.
+                        // This path always rethrows, never counts as OS timeout.
+                        MediaBatchRuntime.requestMoveStop(batch)
+                        context.stopService(Intent(context, MediaBatchService::class.java))
+                        val cleanupDeadline = SystemClock.uptimeMillis() + 10_000
+                        while (MediaBatchRuntime.busy.value && SystemClock.uptimeMillis() < cleanupDeadline)
+                            SystemClock.sleep(100)
+                        android.util.Log.i("SPC_AUDIT_TIMEOUT", "AUDIT_FGS_FAILED_CLEANUP released=${!MediaBatchRuntime.busy.value}")
+                        throw failure
+                    }
                     val result = requireNotNull(MediaBatchRuntime.result.value)
                     assertEquals(batch, result.id)
                     assertFalse(result.success)

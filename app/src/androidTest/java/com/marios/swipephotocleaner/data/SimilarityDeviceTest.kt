@@ -277,7 +277,7 @@ class SimilarityDeviceTest {
             verifyGroupedWorkflows(photos, pair, unique, owned)
             // The isolated native accessibility probe owns only these real
             // grouped dialog journeys; the regular method still runs in full.
-            if (auditCheckboxProbe()) return
+            if (auditCheckboxProbe() || auditBurstProbe()) return
             // Fresh baseline after the preceding workflow and its provider
             // refreshes, not a catalog snapshot from before those actions.
             val dateInput = MediaCatalog(context).loadPhotos().filter { it.uri in setOf(b1, b2) }
@@ -635,37 +635,75 @@ class SimilarityDeviceTest {
             val second = setup("Duplicates native validation", sourceKeys)
             val representative = sortGallery(burst.photos).first()
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                openPair(first)
-                node("Burst · 3 photos")
-                node("Swipe sorts all 3")
-                readyBounds(representative.uri)
-                capture("sort-burst-card")
-                tap("sortBurstOpen", "Review individually")
-                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Burst shots · 3 remaining")), 30_000))
-                assertFalse(device.hasObject(By.res("sortBurstOpen")))
-                tap("sortClearGroup", "Clear group")
-                node("Burst · 3 photos")
-                val bounds = readyBounds(representative.uri)
-                assertTrue(device.swipe(bounds.left + bounds.width() / 4, bounds.centerY(),
-                    bounds.left + bounds.width() * 3 / 4, bounds.centerY(), 20))
-                node("Sorting completed")
-                // Wait for the post-commit actionable pending control; the
-                // optimistic deck alone is not evidence of a saved transaction.
-                awaitNativeAction(device, "sortPending", "Pending folders (3)", enabled = true, stableForMs = 300)
-                val queued = dao.allPending().toSet() - before
-                assertEquals(burstUris, queued.map { row -> row.photoUri }.toSet())
-                assertTrue(queued.all { row -> row.target == "folder" && row.destinationPath == first.rightPath })
-                val latest = requireNotNull(dao.latestUndoEvent())
-                val batch = requireNotNull(latest.decisionBatchId)
-                assertEquals(burstUris, dao.activeDecisionBatch(batch).map { e -> e.photoUri }.toSet())
-                requireNotNull(device.wait(Until.findObject(By.desc("Undo").enabled(true)), 30_000)).click()
-                node("Burst · 3 photos")
-                readyBounds(representative.uri)
-                awaitNativeAction(device, "sortPending", "Pending folders (0)", enabled = true, stableForMs = 300)
-                assertEquals(before, dao.allPending().toSet())
-                assertTrue(dao.activeDecisionBatch(batch).isEmpty())
-                assertOrdinarySwipeHasNoComparisonSearch(device)
-                closeSortingAndAwaitRoot(device, "homeList")
+                // Keep the full integrated journey intact. The isolated label
+                // observer starts directly at Compare; the independently
+                // executed burst probe owns the earlier failed swipe.
+                if (!auditCheckboxProbe()) {
+                    openPair(first)
+                    node("Burst · 3 photos")
+                    node("Swipe sorts all 3")
+                    readyBounds(representative.uri)
+                    capture("sort-burst-card")
+                    tap("sortBurstOpen", "Review individually")
+                    requireNotNull(device.wait(Until.findObject(By.textStartsWith("Burst shots · 3 remaining")), 30_000))
+                    assertFalse(device.hasObject(By.res("sortBurstOpen")))
+                    tap("sortClearGroup", "Clear group")
+                    node("Burst · 3 photos")
+                    val bounds = readyBounds(representative.uri)
+                    if (auditBurstProbe()) {
+                        val vmState = scenario.let {
+                            var state = ""
+                            it.onActivity { activity ->
+                                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                                val snapshot = vm.gallerySnapshot.value
+                                state = "revision=${snapshot.permissionRevision} failed=${snapshot.failed} " +
+                                    "current=${burst.photos.count { p -> vm.isGalleryPhotoCurrent(p, snapshot.permissionRevision) }}"
+                            }
+                            state
+                        }
+                        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_BURST_BEFORE width=${bounds.width()} height=${bounds.height()} " +
+                            "dx=${bounds.width()/2} pending=${dao.allPending().count { it.photoUri in burstUris }} $vmState")
+                    }
+                    assertTrue(device.swipe(bounds.left + bounds.width() / 4, bounds.centerY(),
+                        bounds.left + bounds.width() * 3 / 4, bounds.centerY(), 20))
+                    try {
+                        node("Sorting completed")
+                    } catch (failure: Exception) {
+                        if (auditBurstProbe()) {
+                            var state = ""
+                            scenario.onActivity { activity ->
+                                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                                val snapshot = vm.gallerySnapshot.value
+                                state = "revision=${snapshot.permissionRevision} failed=${snapshot.failed} " +
+                                    "current=${burst.photos.count { p -> vm.isGalleryPhotoCurrent(p, snapshot.permissionRevision) }}"
+                            }
+                            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_BURST_FAILURE pending=${dao.allPending().count { it.photoUri in burstUris }} $state")
+                            runCatching { capture("audit-burst-failure") }
+                        }
+                        throw failure
+                    }
+                    // Wait for the post-commit actionable pending control; the
+                    // optimistic deck alone is not evidence of a saved transaction.
+                    awaitNativeAction(device, "sortPending", "Pending folders (3)", enabled = true, stableForMs = 300)
+                    val queued = dao.allPending().toSet() - before
+                    assertEquals(burstUris, queued.map { row -> row.photoUri }.toSet())
+                    assertTrue(queued.all { row -> row.target == "folder" && row.destinationPath == first.rightPath })
+                    val latest = requireNotNull(dao.latestUndoEvent())
+                    val batch = requireNotNull(latest.decisionBatchId)
+                    assertEquals(burstUris, dao.activeDecisionBatch(batch).map { e -> e.photoUri }.toSet())
+                    requireNotNull(device.wait(Until.findObject(By.desc("Undo").enabled(true)), 30_000)).click()
+                    node("Burst · 3 photos")
+                    readyBounds(representative.uri)
+                    awaitNativeAction(device, "sortPending", "Pending folders (0)", enabled = true, stableForMs = 300)
+                    assertEquals(before, dao.allPending().toSet())
+                    assertTrue(dao.activeDecisionBatch(batch).isEmpty())
+                    assertOrdinarySwipeHasNoComparisonSearch(device)
+                    closeSortingAndAwaitRoot(device, "homeList")
+                    if (auditBurstProbe()) {
+                        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_BURST_SEPARATE_PASS queued=3 undo=3")
+                        return@use
+                    }
+                }
                 openUnifiedCompareScope(device, sourceKeys)
                 verifyIndependentCompareTools(scenario, device, allUris, burstUris, ::duplicateInventory, ::capture) {
                     assertEquals(before, dao.allPending().toSet())
@@ -713,31 +751,33 @@ class SimilarityDeviceTest {
                     assertSame(retainedAnalysis, scan.result)
                     assertEquals(retainedGeneration, scan.attemptGeneration)
                 }
-                findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${burst.id}"), "Sort frames")
-                tap("similaritySort:${burst.id}", "Sort frames")
-                requireNotNull(device.wait(Until.findObject(By.res("compareSortMode:${first.id}").enabled(true)), 30_000)).click()
-                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Burst shots · 3 remaining")), 30_000))
-                assertFalse(device.hasObject(By.res("sortBurstOpen")))
-                tap("sortClearGroup", "Clear group")
-                node("Burst · 3 photos")
-                closeSortingAndAwaitRoot(device, "galleryCompare")
-                // Model the loss of the in-memory group owner independently
-                // of the saved route requirement. No wider deck or implicit
-                // classification may replace that group.
-                tap("similaritySort:${burst.id}", "Sort frames")
-                requireNotNull(device.wait(Until.findObject(By.res("compareSortMode:${first.id}").enabled(true)), 30_000)).click()
-                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Burst shots · 3 remaining")), 30_000))
-                scenario.onActivity { activity ->
-                    ViewModelProvider(activity)[OrganizerViewModel::class.java]
-                        .sortSimilarityRoute.retire("pair:${first.id}")
+                if (!auditCheckboxProbe()) {
+                    findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${burst.id}"), "Sort frames")
+                    tap("similaritySort:${burst.id}", "Sort frames")
+                    requireNotNull(device.wait(Until.findObject(By.res("compareSortMode:${first.id}").enabled(true)), 30_000)).click()
+                    requireNotNull(device.wait(Until.findObject(By.textStartsWith("Burst shots · 3 remaining")), 30_000))
+                    assertFalse(device.hasObject(By.res("sortBurstOpen")))
+                    tap("sortClearGroup", "Clear group")
+                    node("Burst · 3 photos")
+                    closeSortingAndAwaitRoot(device, "galleryCompare")
+                    // Model the loss of the in-memory group owner independently
+                    // of the saved route requirement. No wider deck or implicit
+                    // classification may replace that group.
+                    tap("similaritySort:${burst.id}", "Sort frames")
+                    requireNotNull(device.wait(Until.findObject(By.res("compareSortMode:${first.id}").enabled(true)), 30_000)).click()
+                    requireNotNull(device.wait(Until.findObject(By.textStartsWith("Burst shots · 3 remaining")), 30_000))
+                    scenario.onActivity { activity ->
+                        ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                            .sortSimilarityRoute.retire("pair:${first.id}")
+                    }
+                    requireNotNull(device.wait(Until.findObject(By.res("sortGroupUnavailable")), 30_000))
+                    assertFalse(device.hasObject(By.res("sortPhotoStage")))
+                    assertFalse(device.hasObject(By.res("sortBurstOpen")))
+                    assertEquals(before, dao.allPending().toSet())
+                    capture("sort-group-unavailable")
+                    tap("sortGroupUnavailableBack", "Return")
+                    requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
                 }
-                requireNotNull(device.wait(Until.findObject(By.res("sortGroupUnavailable")), 30_000))
-                assertFalse(device.hasObject(By.res("sortPhotoStage")))
-                assertFalse(device.hasObject(By.res("sortBurstOpen")))
-                assertEquals(before, dao.allPending().toSet())
-                capture("sort-group-unavailable")
-                tap("sortGroupUnavailableBack", "Return")
-                requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
                 tap("similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (2)")
                 duplicateInventory("2 groups · 4 copies · 2 extra")
                 scenario.onActivity { activity ->
@@ -882,6 +922,7 @@ class SimilarityDeviceTest {
                 }
                 node("Close").click()
                 android.util.Log.i("SPC_SIMILARITY", "exact_file_priority_and_undo_verified")
+                if (auditCheckboxProbe()) return@use
 
                 // The saved-plan dialog has just closed. Observe the actual
                 // Compare window before delivering one system Back.
@@ -2504,7 +2545,7 @@ class SimilarityDeviceTest {
         val context = instrumentation.targetContext
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_VIDEO)
-        if (auditCheckboxProbe()) {
+        if (auditCheckboxProbe() || auditBurstProbe()) {
             verifyBurstAndFolderDuplicates(context)
             return@runBlocking
         }
@@ -3852,6 +3893,9 @@ class SimilarityDeviceTest {
 
     private fun auditCheckboxProbe() =
         InstrumentationRegistry.getArguments().getString("spc_audit_checkbox") == "true"
+
+    private fun auditBurstProbe() =
+        InstrumentationRegistry.getArguments().getString("spc_audit_burst") == "true"
 
     /** Native node observation, not TalkBack speech. The four call sites are
      * existing real UI journeys with independent exact Room/bytes assertions.
