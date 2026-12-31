@@ -41,7 +41,7 @@ jobs:
       matrix:
         # A single exact-source workflow, with separate disposable emulators.
         # Source-only validation retains a single job.
-        include: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('[{"lane":"connected","viewport_profile":"none"},{"lane":"connected-extra","viewport_profile":"none"},{"lane":"recovery","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"},{"lane":"viewport","viewport_profile":"standard"},{"lane":"viewport","viewport_profile":"large-text"}]') || github.ref == 'refs/heads/ci-review-launch-correction' && fromJSON('[{"lane":"connected-extra","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"}]') || github.ref == 'refs/heads/ci-audit-residual' && fromJSON('[{"lane":"audit-accessibility","viewport_profile":"none"},{"lane":"audit-timeout","viewport_profile":"none"}]') || fromJSON('[{"lane":"connected","viewport_profile":"none"}]') }}
+        include: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('[{"lane":"connected","viewport_profile":"none"},{"lane":"connected-extra","viewport_profile":"none"},{"lane":"recovery","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"},{"lane":"viewport","viewport_profile":"standard"},{"lane":"viewport","viewport_profile":"large-text"}]') || github.ref == 'refs/heads/ci-review-launch-correction' && fromJSON('[{"lane":"connected-extra","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"}]') || github.ref == 'refs/heads/ci-audit-residual' && fromJSON('[{"lane":"audit-accessibility","viewport_profile":"none"}]') || fromJSON('[{"lane":"connected","viewport_profile":"none"}]') }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

@@ -413,7 +413,24 @@ class SimilarityDeviceTest {
             tap(tag, label)
         }
         fun settledResult(request: ComparisonRequest): Pair<Long, ComparisonAnalysisResult> {
-            requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 60_000))
+            val resultRoot = device.wait(Until.findObject(By.res("similarityResults")), 60_000)
+            if (resultRoot == null && auditCheckboxProbe()) {
+                var state = ""
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    val session = vm.compareSession
+                    val scan = session.combined
+                    val input = scan.input?.photos?.map { it.uri.toString() }?.toSet()
+                    state = "request=${session.combinedRequest} generation=${scan.attemptGeneration} " +
+                        "input=${input?.size} exactScope=${input == allUris} result=${scan.result != null} " +
+                        "failed=${scan.failed} cancelled=${scan.cancelled} " +
+                        "galleryRevision=${vm.gallerySnapshot.value.permissionRevision}"
+                }
+                android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPARE_FAILURE $state " +
+                    nativeWindowEvidence("comparison", "similarity", "galleryCompare"))
+                runCatching { capture("audit-compare-failure") }
+            }
+            requireNotNull(resultRoot) { "Missing actual Compare result: $request" }
             var result: Pair<Long, ComparisonAnalysisResult>? = null
             scenario.onActivity { activity ->
                 val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession
@@ -677,7 +694,16 @@ class SimilarityDeviceTest {
                                 state = "revision=${snapshot.permissionRevision} failed=${snapshot.failed} " +
                                     "current=${burst.photos.count { p -> vm.isGalleryPhotoCurrent(p, snapshot.permissionRevision) }}"
                             }
-                            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_BURST_FAILURE pending=${dao.allPending().count { it.photoUri in burstUris }} $state")
+                            // Record only fixed, non-private app terminal labels,
+                            // not arbitrary provider names or the desired assertion.
+                            val labels = listOf("Sorting completed", "Group sorting completed",
+                                "Waiting for saved decisions…", "No eligible media remaining",
+                                "No current photos in this group", "No photos match these filters",
+                                "No media match these filters", "No photos to sort", "No media to sort",
+                                "Loading progress…", "Unable to read saved sorting progress.",
+                                "Unable to read gallery.", "End of session ·")
+                                .filter { device.hasObject(By.textStartsWith(it)) }
+                            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_BURST_FAILURE pending=${dao.allPending().count { it.photoUri in burstUris }} $state labels=$labels")
                             runCatching { capture("audit-burst-failure") }
                         }
                         throw failure
@@ -2546,6 +2572,18 @@ class SimilarityDeviceTest {
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_VIDEO)
         if (auditCheckboxProbe() || auditBurstProbe()) {
+            // The isolated methods skip the ordinary preceding tests. Own
+            // their disposable prerequisites explicitly instead of depending
+            // on a previous test granting original/notification access.
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_MEDIA_LOCATION)
+            assertEquals(android.content.pm.PackageManager.PERMISSION_GRANTED,
+                context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION))
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+                assertEquals(android.content.pm.PackageManager.PERMISSION_GRANTED,
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS))
+            }
+            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_ISOLATED_GRANTS original=true notifications=true")
             verifyBurstAndFolderDuplicates(context)
             return@runBlocking
         }

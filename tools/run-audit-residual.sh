@@ -73,13 +73,27 @@ adb shell pm list instrumentation | tr -d '\r' | grep -Fx "instrumentation:$runn
 run_method() {
     local klass="$1" method="$2" flag="$3" rc=0
     adb logcat -c || return 1
+    local screen=""
+    case "$flag" in
+        spc_audit_checkbox) screen=audit-compare-failure ;;
+        spc_audit_burst) screen=audit-burst-failure ;;
+    esac
+    if [[ -n "$screen" ]]; then
+        adb shell rm -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png" || return 1
+    fi
     timeout --signal=TERM --kill-after=20s 25m adb shell am instrument -w -r \
         -e class "$klass#$method" -e "$flag" true "$runner" |
         tr -d '\r' | tee "$out/$flag.txt" || rc=$?
     # Retain exact bounded synthetic observation lines even on a failed method.
     adb logcat -d -v brief -s SPC_AUDIT_A11Y:I SPC_AUDIT_TIMEOUT:I SPC_BATCH_NOTIFICATION:I SPC_M07_GESTURE:I ActivityManager:I '*:S' |
         tr -d '\r' > "$out/$flag.log" || return 1
-    grep -E 'AUDIT_(CHECKBOX_OBSERVED|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 40 || true
+    grep -E 'AUDIT_(CHECKBOX_OBSERVED|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 40 || true
+    # Retain exactly one bounded synthetic failure image from each failed
+    # method. No screenshot is a substitute for the instrumentation oracle.
+    if [[ -n "$screen" ]] && adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png"; then
+        timeout 15s adb pull "/data/local/tmp/SwipePhotoCleanerM07/$screen.png" "$out/$screen.png" >/dev/null &&
+            python3 -c 'import sys; sys.path.insert(0,"tools"); from pathlib import Path; from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES; p=Path(sys.argv[1]); assert 100 < p.stat().st_size <= MAX_COMPACT_SOURCE_BYTES; emit_compact(sys.argv[2],p.read_bytes(),focused=True)' "$out/$screen.png" "${screen^^}" || echo "AUDIT_FAILURE_SCREEN_UNAVAILABLE $screen"
+    fi
     test "$rc" = 0 || return 1
     python3 tools/check-d24-instrumentation.py "$out/$flag.txt" "$klass" "$method"
 }
@@ -91,20 +105,15 @@ if [[ "$lane" == audit-accessibility ]]; then
     for context in comparison last-copy folder-priority keep-copy; do
         [[ "$(grep -c "AUDIT_CHECKBOX_OBSERVED context=$context " "$out/spc_audit_checkbox.log" || true)" == 1 ]] || failed=1
     done
-    # Fresh app state between independent methods, only on this disposable
-    # emulator. The grouped probe owns and cleans its own provider originals.
-    adb shell am force-stop "$app"
-    adb shell pm clear "$app" | tr -d '\r' | grep -Fx Success
-    run_method "$app.ui.ReviewProgressDeviceTest" runningReceiptSuppressesTransientGridAndRestoresActualPartialResult spc_audit_status_control || failed=1
-    for marker in AUDIT_STATUS_CONTROL AUDIT_BATCH_STATUS_OBSERVED; do
-        [[ "$(grep -c "$marker " "$out/spc_audit_status_control.log" || true)" == 1 ]] || failed=1
-    done
+    # The unchanged status-control method already passed on 52968522428.
+    # This targeted lane owns only the two remaining failed methods.
+    # Fresh app state between independent methods, disposable guest only.
     adb shell am force-stop "$app"
     adb shell pm clear "$app" | tr -d '\r' | grep -Fx Success
     run_method "$app.data.SimilarityDeviceTest" bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia spc_audit_burst || failed=1
     [[ "$(grep -c 'AUDIT_BURST_SEPARATE_PASS ' "$out/spc_audit_burst.log" || true)" == 1 ]] || failed=1
     test "$failed" = 0
-    echo "AUDIT_RESIDUAL_ACCESS_OBSERVATIONS_COMPLETE contexts=4 status=5 control=1 burst=1"
+    echo "AUDIT_RESIDUAL_ACCESS_OBSERVATIONS_COMPLETE contexts=4 burst=1"
 else
     # Match the CTS timeout setup: disable remote sync only on this disposable
     # guest and confirm the live ActivityManager value, not just stored config.
