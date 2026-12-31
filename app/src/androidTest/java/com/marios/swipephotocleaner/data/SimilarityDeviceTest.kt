@@ -684,7 +684,17 @@ class SimilarityDeviceTest {
                     assertTrue(device.swipe(bounds.left + bounds.width() / 4, bounds.centerY(),
                         bounds.left + bounds.width() * 3 / 4, bounds.centerY(), 20))
                     try {
-                        node("Sorting completed")
+                        // Native export may combine the completion heading
+                        // with its adjacent detail. Run 52971538745 showed the
+                        // correct rendered heading, 3 pending and 100% despite
+                        // the whole-node exact text lookup timing out. Match
+                        // the heading prefix, still require this Sort stage
+                        // and the independent exact queue/Undo checks below.
+                        requireNotNull(device.wait(Until.findObject(By.textStartsWith("Sorting completed")), 30_000)) {
+                            "Missing actual grouped completion heading; " +
+                                nativeWindowEvidence("sortPhotoStage", "sortPending", "sortProgress")
+                        }
+                        assertTrue(device.hasObject(By.res("sortPhotoStage")))
                     } catch (failure: Exception) {
                         if (auditBurstProbe()) {
                             var state = ""
