@@ -560,7 +560,7 @@ class SelectedPhotosDeviceTest {
      * picker selection; it does not claim that a real picker was exercised. */
     private suspend fun verifyOlderApiPermissionPhase(phase: String) {
         val api = android.os.Build.VERSION.SDK_INT
-        require(api == 30 || api == 34)
+        require(api in setOf(30, 33, 34, 35))
         require(phase in setOf("stage", "denied", "limited-empty", "restored"))
         val photoPermission = if (api == 30) Manifest.permission.READ_EXTERNAL_STORAGE
             else Manifest.permission.READ_MEDIA_IMAGES
@@ -607,7 +607,7 @@ class SelectedPhotosDeviceTest {
                 verifyDurableQueueWhileReallyRevoked(photoPermission)
             }
             "limited-empty" -> {
-                require(api == 34)
+                require(api >= 34)
                 assertEquals(PackageManager.PERMISSION_GRANTED,
                     ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
                 assertAccess(MediaAccess.LIMITED, MediaAccess.LIMITED)

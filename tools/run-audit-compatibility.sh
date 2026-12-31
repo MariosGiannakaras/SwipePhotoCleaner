@@ -3,9 +3,12 @@
 # Only the disposable hosted emulator and synthetic JPEGs.
 set -euo pipefail
 api="${1:?expected API}"
-case "$api" in 30|34) ;; *) exit 2 ;; esac
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
-test "${GITHUB_REF:-}" = refs/heads/ci-emulator
+# Additional independent API jobs never repeat the two integrated jobs.
+case "${GITHUB_REF:-}:$api" in
+    refs/heads/ci-emulator:30|refs/heads/ci-emulator:34|refs/heads/ci-audit-compat-extra:33|refs/heads/ci-audit-compat-extra:35) ;;
+    *) exit 2 ;;
+esac
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$api"
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
@@ -57,19 +60,21 @@ if [[ "$api" == 30 ]]; then
 else
     photo_permission=android.permission.READ_MEDIA_IMAGES
     adb shell pm revoke "$app" android.permission.READ_MEDIA_VIDEO
-    adb shell pm revoke "$app" android.permission.READ_MEDIA_VISUAL_USER_SELECTED
+    if (( api >= 34 )); then
+        adb shell pm revoke "$app" android.permission.READ_MEDIA_VISUAL_USER_SELECTED
+    fi
 fi
 adb shell pm grant "$app" "$photo_permission"
 phase stage
 adb shell am start -W -n "$app/.MainActivity"
 test -n "$(adb shell pidof "$app" | tr -d '\r')"
 adb shell pm revoke "$app" "$photo_permission"
-if [[ "$api" == 34 ]]; then
+if (( api >= 34 )); then
     adb shell pm revoke "$app" android.permission.READ_MEDIA_VISUAL_USER_SELECTED
 fi
 adb shell am force-stop "$app"
 phase denied
-if [[ "$api" == 34 ]]; then
+if (( api >= 34 )); then
     # Deliberately empty selected scope, not a real picker selection.
     adb shell pm grant "$app" android.permission.READ_MEDIA_VISUAL_USER_SELECTED
     phase limited-empty
@@ -77,5 +82,5 @@ if [[ "$api" == 34 ]]; then
 fi
 adb shell pm grant "$app" "$photo_permission"
 phase restored
-echo "AUDIT_COMPAT_ACCESS_COMPLETE api=$api phases=$(if [[ "$api" == 34 ]]; then echo 4; else echo 3; fi)"
+echo "AUDIT_COMPAT_ACCESS_COMPLETE api=$api phases=$(if (( api >= 34 )); then echo 4; else echo 3; fi)"
 echo "AUDIT_COMPAT_COMPLETE api=$api methods=4"

@@ -1,6 +1,8 @@
 name: Audit older Android compatibility
 on:
   workflow_call:
+  push:
+    branches: [ci-audit-compat-extra]
 permissions:
   contents: read
 jobs:
@@ -11,7 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 34]
+        # The standalone audit covers the split-permission boundary and API35
+        # without repeating the two already-passing integrated older API jobs.
+        api: ${{ github.ref == 'refs/heads/ci-audit-compat-extra' && fromJSON('[33,35]') || fromJSON('[30,34]') }}
     env:
       SPC_COMPAT_API: ${{ matrix.api }}
     steps:
