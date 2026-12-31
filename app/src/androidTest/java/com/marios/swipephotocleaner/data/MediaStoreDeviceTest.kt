@@ -1297,7 +1297,74 @@ class MediaStoreDeviceTest {
         } finally { compressed.delete() }
     }
 
+    /** Actual provider scaling and repeated bounded decoder observations.
+     * Only disposable owned fixtures; no move, trash or decision is authorized. */
+    private suspend fun auditProviderScale() {
+        val token = System.nanoTime()
+        val folder = "Pictures/SPCAuditScale" + token + "/"
+        val images = mutableListOf<Uri>()
+        val digests = linkedMapOf<Uri, String>()
+        val catalog = MediaCatalog(context)
+        val dao = AppDatabase.get(context).dao()
+        val queue = dao.allPending().toSet()
+        fun sample(): String {
+            val info = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+            val runtime = Runtime.getRuntime()
+            val fds = requireNotNull(File("/proc/self/fd").list()).size
+            return listOf(info.totalPss.toLong(), runtime.totalMemory() - runtime.freeMemory(),
+                android.os.Debug.getNativeHeapAllocatedSize(), fds.toLong()).joinToString(":")
+        }
+        for (size in listOf(64, 512)) {
+            while (images.size < size) {
+                val index = images.size
+                val large = index % 64 == 0
+                val uri = create("scale_" + index + ".jpg", folder, width = if (large) 1600 else 24,
+                    height = if (large) 1200 else 24, patterned = large)
+                images += uri
+                digests[uri] = hash(uri)
+            }
+            val expected = images.toSet()
+            val times = mutableListOf<Long>()
+            repeat(3) {
+                val start = SystemClock.elapsedRealtimeNanos()
+                val observed = catalog.loadPhotos().filter { it.uri in expected }
+                times += SystemClock.elapsedRealtimeNanos() - start
+                assertEquals(expected, observed.map { it.uri }.toSet())
+                assertEquals(size, observed.size)
+                assertTrue(observed.all { it.path == folder })
+            }
+            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_PROVIDER_SCALE_PASS rows=" + size +
+                " scan_ns=" + times.joinToString(","))
+        }
+        val representative = images.filterIndexed { index, _ -> index % 64 == 0 }
+        assertEquals(8, representative.size)
+        val samples = mutableListOf(sample())
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            repeat(4) {
+                for (uri in representative) {
+                    val bitmap = requireNotNull(decodeStillPreview(resolver, uri, "audit.jpg", 512))
+                    try {
+                        assertTrue(bitmap.width in 1..512 && bitmap.height in 1..512)
+                    } finally { bitmap.recycle() }
+                    assertEquals(digests.getValue(uri), hash(uri))
+                }
+                samples += sample()
+            }
+        }
+        for (uri in images) {
+            assertEquals(digests.getValue(uri), hash(uri))
+            assertEquals(folder, metadata(uri).path)
+        }
+        assertEquals(queue, dao.allPending().toSet())
+        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_PROVIDER_RESOURCE_PASS rows=512 decoded=32 unchanged=512 " +
+            "samples_pss_kb_java_native_fds=" + samples.joinToString(","))
+    }
+
     @Test fun realMediaProviderMovesOwnedJpegWithoutRewritingBytes() = runBlocking {
+        if (InstrumentationRegistry.getArguments().getString("spc_audit_provider_scale") == "true") {
+            auditProviderScale()
+            return@runBlocking
+        }
         val uri = create("m06_single_${System.nanoTime()}.jpg")
         val expected = bytes(uri)
         val entry = decision(uri)
@@ -5889,6 +5956,49 @@ class MediaStoreDeviceTest {
         }
     }
 
+    /** Bind one actual exported custom action to the exact pair handle.
+     * Poll observation only; never retry the action itself. */
+    private fun performPairAuditAction(id: Long, label: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val deadline = SystemClock.uptimeMillis() + 15_000
+        val tag = "pairDragHandle:" + id
+        do {
+            val root = freshNativeRoot(automation)
+            val matches = mutableListOf<Pair<AccessibilityNodeInfo, Int>>()
+            var visited = 0
+            var capped = false
+            fun visit(node: AccessibilityNodeInfo) {
+                if (++visited > 2048) { capped = true; return }
+                if (node.viewIdResourceName == tag && node.refresh() && node.viewIdResourceName == tag &&
+                    node.isEnabled && node.isVisibleToUser) {
+                    for (item in node.actionList.filter { it.label?.toString() == label }) {
+                        matches += AccessibilityNodeInfo.obtain(node) to item.id
+                    }
+                }
+                for (i in 0 until node.childCount) {
+                    if (capped) break
+                    val child = node.getChild(i) ?: continue
+                    try { visit(child) } finally { child.recycle() }
+                }
+            }
+            try {
+                if (root != null) visit(root)
+                assertFalse("Pair action tree was capped", capped)
+                assertTrue("Ambiguous exact pair action", matches.size <= 1)
+                if (matches.size == 1) {
+                    val (node, actionId) = matches.single()
+                    assertTrue("Native pair action rejected: " + label, node.performAction(actionId))
+                    return
+                }
+            } finally {
+                matches.forEach { it.first.recycle() }
+                root?.recycle()
+            }
+            SystemClock.sleep(120)
+        } while (SystemClock.uptimeMillis() < deadline)
+        fail("Missing native pair action: " + label)
+    }
+
     @Test fun longPressPairReorderPersistsNamesAndStableIdentifiers() = runBlocking {
         val token = System.nanoTime()
         val first = FolderPair(leftPath = "Pictures/DragLeft$token/", rightPath = "Pictures/DragRight$token/",
@@ -5921,6 +6031,40 @@ class MediaStoreDeviceTest {
                     throw AssertionError("Both pair title rows must be visible for the physical drag")
                 }
                 showBothTitles(firstTitle, secondTitle)
+                if (InstrumentationRegistry.getArguments().getString("spc_audit_pair_actions") == "true") {
+                    val queue = dao.allPending().toSet()
+                    val originalOrder = dao.orderedPairIds()
+                    val originalPairs = originalOrder.associateWith { dao.pairFor(it) }
+                    val aliases = dao.allAliases().toSet()
+                    assertEquals(listOf(firstId, secondId), originalOrder.filter { it == firstId || it == secondId })
+                    suspend fun order(expected: List<Long>) {
+                        val deadline = SystemClock.uptimeMillis() + 12_000
+                        while (dao.orderedPairIds().filter { it == firstId || it == secondId } != expected &&
+                            SystemClock.uptimeMillis() < deadline) SystemClock.sleep(120)
+                        assertEquals(expected, dao.orderedPairIds().filter { it == firstId || it == secondId })
+                    }
+                    performPairAuditAction(firstId, "Move pair down")
+                    order(listOf(secondId, firstId))
+                    scenario.recreate()
+                    showBothTitles(secondTitle, firstTitle)
+                    assertTrue(title(secondTitle).visibleBounds.centerY() < title(firstTitle).visibleBounds.centerY())
+                    performPairAuditAction(firstId, "Move pair up")
+                    order(listOf(firstId, secondId))
+                    scenario.recreate()
+                    showBothTitles(firstTitle, secondTitle)
+                    assertTrue(title(firstTitle).visibleBounds.centerY() < title(secondTitle).visibleBounds.centerY())
+                    assertEquals(originalOrder, dao.orderedPairIds())
+                    for ((id, old) in originalPairs) {
+                        val current = requireNotNull(dao.pairFor(id))
+                        assertEquals(old?.leftPath, current.leftPath)
+                        assertEquals(old?.rightPath, current.rightPath)
+                        assertEquals(old?.name, current.name)
+                    }
+                    assertEquals(aliases, dao.allAliases().toSet())
+                    assertEquals(queue, dao.allPending().toSet())
+                    Log.i("SPC_AUDIT_A11Y", "AUDIT_PAIR_ACTIONS_PASS down=1 up=1 persisted=true queue_unchanged=true")
+                    return@use
+                }
                 val from = title(firstTitle).visibleBounds
                 val to = title(secondTitle).visibleBounds
                 assertTrue("Both fixture pairs should be visible before dragging", to.centerY() > from.centerY())
@@ -6146,6 +6290,23 @@ class MediaStoreDeviceTest {
                 }
                 val before = tiles()
                 assertEquals(6, before.size)
+                if (InstrumentationRegistry.getArguments().getString("spc_audit_review_actions") == "true") {
+                    val queue = dao.allPending().toSet()
+                    val toggle = awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true, stableForMs = 300L)
+                    assertTrue(device.click(toggle.first, toggle.second))
+                    clickReviewSelectAll(device, false)
+                    val chosen = images.filterIndexed { index, _ -> index != 2 }
+                    awaitReviewSelectAllState(device, true)
+                    awaitReviewCheckedTiles(device, images.associate { it.toString() to (it in chosen) }, verifyPixels = true)
+                    assertNotNull(device.wait(Until.findObject(By.text("5 selected")), 12_000))
+                    clickReviewSelectAll(device, true)
+                    awaitReviewSelectAllState(device, false)
+                    awaitReviewCheckedTiles(device, images.associate { it.toString() to false }, verifyPixels = true)
+                    assertEquals(queue, dao.allPending().toSet())
+                    for (uri in images) assertEquals(originals[uri], hash(uri))
+                    Log.i("SPC_AUDIT_A11Y", "AUDIT_REVIEW_ACTIONS_PASS select=5 clear=0 blocked=1 bytes_unchanged=6")
+                    return@use
+                }
                 val first = before.first()
                 val downTime = SystemClock.uptimeMillis()
                 fun inject(action: Int, x: Float, y: Float) {

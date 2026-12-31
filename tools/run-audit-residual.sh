@@ -4,7 +4,7 @@ set -euo pipefail
 lane="${1:?audit lane}"
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
 test "${GITHUB_REF:-}" = refs/heads/ci-audit-residual
-case "$lane" in audit-accessibility|audit-timeout) ;; *) exit 2 ;; esac
+case "$lane" in audit-accessibility|audit-timeout|audit-performance) ;; *) exit 2 ;; esac
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
@@ -94,7 +94,7 @@ run_method() {
     # Retain exact bounded synthetic observation lines even on a failed method.
     adb logcat -d -v brief -s SPC_AUDIT_A11Y:I SPC_AUDIT_TIMEOUT:I SPC_BATCH_NOTIFICATION:I SPC_M07_GESTURE:I ActivityManager:I '*:S' |
         tr -d '\r' > "$out/$flag.log" || return 1
-    grep -E 'AUDIT_(CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 40 || true
+    grep -E 'AUDIT_(DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 40 || true
     # Retain exactly one bounded synthetic failure image from each failed
     # method. No screenshot is a substitute for the instrumentation oracle.
     if [[ -n "$screen" ]] && adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png"; then
@@ -126,16 +126,26 @@ run_method() {
     return "$rc"
 }
 if [[ "$lane" == audit-accessibility ]]; then
-    # The grouped checkbox method was interrupted by a native crash.
-    # Preserve its transaction and name/state assertions. The separately
-    # completed Burst and status/timeout methods are not repeated.
     failed=0
-    run_method "$app.data.SimilarityDeviceTest" bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia spc_audit_checkbox || failed=1
-    for context in comparison last-copy folder-priority keep-copy; do
-        [[ "$(grep -c "AUDIT_CHECKBOX_VERIFIED context=$context " "$out/spc_audit_checkbox.log" || true)" == 1 ]] || failed=1
-    done
+    run_method "$app.data.MediaStoreDeviceTest" longPressPairReorderPersistsNamesAndStableIdentifiers spc_audit_pair_actions || failed=1
+    run_method "$app.data.MediaStoreDeviceTest" longPressReviewDragSelectsRangeAndSkipsUnverifiedRows spc_audit_review_actions || failed=1
+    [[ "$(grep -c 'AUDIT_PAIR_ACTIONS_PASS ' "$out/spc_audit_pair_actions.log" || true)" == 1 ]] || failed=1
+    [[ "$(grep -c 'AUDIT_REVIEW_ACTIONS_PASS ' "$out/spc_audit_review_actions.log" || true)" == 1 ]] || failed=1
     test "$failed" = 0
-    echo "AUDIT_RESIDUAL_ACCESS_OBSERVATIONS_COMPLETE contexts=4"
+    echo "AUDIT_RESIDUAL_ACTIONS_COMPLETE methods=2"
+elif [[ "$lane" == audit-performance ]]; then
+    failed=0
+    run_method "$app.data.SimilarityDeviceTest" bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia spc_audit_dense_date || failed=1
+    run_method "$app.data.MediaStoreDeviceTest" realMediaProviderMovesOwnedJpegWithoutRewritingBytes spc_audit_provider_scale || failed=1
+    for size in 100 1000 10000; do
+        [[ "$(grep -c "AUDIT_DENSE_DATE_PASS rows=$size " "$out/spc_audit_dense_date.log" || true)" == 1 ]] || failed=1
+    done
+    for size in 64 512; do
+        [[ "$(grep -c "AUDIT_PROVIDER_SCALE_PASS rows=$size " "$out/spc_audit_provider_scale.log" || true)" == 1 ]] || failed=1
+    done
+    [[ "$(grep -c 'AUDIT_PROVIDER_RESOURCE_PASS rows=512 decoded=32 unchanged=512 ' "$out/spc_audit_provider_scale.log" || true)" == 1 ]] || failed=1
+    test "$failed" = 0
+    echo "AUDIT_RESIDUAL_PERFORMANCE_COMPLETE methods=2"
 else
     # Match the CTS timeout setup: disable remote sync only on this disposable
     # guest and confirm the live ActivityManager value, not just stored config.

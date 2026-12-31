@@ -56,7 +56,7 @@ subprocess.run(["bash", "-n", "tools/run-audit-residual.sh"], check=True)
 residual = [i for i, line in enumerate(lines) if line == "      - name: Validate isolated residual harness"]
 if len(residual) != 1 or lines[residual[0] + 1] != "        if: github.ref == 'refs/heads/ci-audit-residual'" or "          python3 tools/check-emulator-shell.py" not in lines[residual[0] + 2:residual[0] + 7]:
     sys.exit("Residual lane must run standalone shell preflight")
-if 'audit-accessibility|audit-timeout) exec bash tools/run-audit-residual.sh "$lane" ;;' not in Path("tools/run-m07-emulator-lane.sh").read_text():
+if 'audit-accessibility|audit-timeout|audit-performance) exec bash tools/run-audit-residual.sh "$lane" ;;' not in Path("tools/run-m07-emulator-lane.sh").read_text():
     sys.exit("Missing isolated audit lane dispatch")
 # A failed JVM-only download must not suppress the independent native lane.
 # No continue-on-error and no relaxed test/summary gates.

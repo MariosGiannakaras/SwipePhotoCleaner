@@ -2686,6 +2686,76 @@ class SimilarityDeviceTest {
         }
     }
 
+    /** Isolated Android main-thread observation of the exact Date approval
+     * owner, with logical synthetic rows only (not MediaStore writes).
+     * No invented latency SLA: report every sample for independent review. */
+    private suspend fun auditDenseDateApproval() {
+        val zone = ZoneOffset.UTC
+        val now = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
+        val time = LocalDateTime.parse("2020-07-01T22:30:00")
+        val evidence = CaptureEvidence(time.toLocalDate(), time, zone, CaptureEvidenceSource.EXIF_ORIGINAL)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            for (size in listOf(100, 1000, 10000)) {
+                val rows = (1L..size.toLong()).map { id ->
+                    val photo = GalleryPhoto(id, Uri.parse("content://media/external_primary/images/media/" + id),
+                        "external_primary", "Pictures/SyntheticAuditDense/", "date" + id + ".jpg", now, now, 128L)
+                    val hints = listOf(evidence)
+                    DateRepairRow(photo, now, hints, assessCaptureDay(now, hints, zone), DateMetadataStatus.READ,
+                        providerMime = "image/jpeg")
+                }
+                val result = DateRepairScan(rows, 0, 0, zone)
+                val key = ScanInput(rows.mapTo(HashSet()) { it.photo }, true, MediaAccess.FULL, MediaAccess.FULL,
+                    DateRepairScope(), zone)
+                val chosen = rows.take(50)
+                scenario.onActivity { activity ->
+                    val owner = ViewModelProvider(activity)[SyntheticDateReviewOwner::class.java]
+                    owner.session.resetScan()
+                    owner.session.scan.start(owner.viewModelScope, key, 0 to size) { result }
+                }
+                withTimeout(10_000) {
+                    var ready = false
+                    while (!ready) {
+                        scenario.onActivity { activity ->
+                            ready = ViewModelProvider(activity)[SyntheticDateReviewOwner::class.java].session.scan.result === result
+                        }
+                        if (!ready) delay(50)
+                    }
+                }
+                scenario.onActivity { activity ->
+                    val session = ViewModelProvider(activity)[SyntheticDateReviewOwner::class.java].session
+                    session.selectCorrections(rows.take(51), result)
+                    assertEquals(51, session.selected.size)
+                    assertNull("Oversized approval must be refused", session.approval())
+                    session.selectCorrections(chosen, result)
+                    assertEquals(chosen.map { it.photo }.toSet(), session.selected)
+                }
+                val samples = mutableListOf<Long>()
+                repeat(22) { index ->
+                    scenario.onActivity { activity ->
+                        val session = ViewModelProvider(activity)[SyntheticDateReviewOwner::class.java].session
+                        assertSame(android.os.Looper.getMainLooper(), android.os.Looper.myLooper())
+                        val start = SystemClock.elapsedRealtimeNanos()
+                        val approval = requireNotNull(session.approval())
+                        val elapsed = SystemClock.elapsedRealtimeNanos() - start
+                        assertSame(result, approval.scan)
+                        assertEquals(chosen, approval.rows)
+                        assertEquals(chosen.map { it.photo }.toSet(), approval.selected)
+                        if (index >= 2) samples += elapsed
+                    }
+                }
+                scenario.onActivity { activity ->
+                    val session = ViewModelProvider(activity)[SyntheticDateReviewOwner::class.java].session
+                    session.invalidateInput(key.copy(photos = key.photos - chosen.first().photo))
+                    assertNull("Removed reviewed identity must revoke approval", session.approval())
+                    session.resetScan()
+                }
+                assertEquals(20, samples.size)
+                android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_DENSE_DATE_PASS rows=" + size +
+                    " selected=50 oversize_refused=true removed_refused=true main_ns=" + samples.joinToString(","))
+            }
+        }
+    }
+
     @Test fun bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia() = runBlocking<Unit> {
         fun phase(name: String) { android.util.Log.i("SPC_SIMILARITY", name) }
         phase("begin")
@@ -2693,6 +2763,13 @@ class SimilarityDeviceTest {
         val context = instrumentation.targetContext
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_VIDEO)
+        if (InstrumentationRegistry.getArguments().getString("spc_audit_dense_date") == "true") {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_MEDIA_LOCATION)
+            if (android.os.Build.VERSION.SDK_INT >= 33)
+                instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+            auditDenseDateApproval()
+            return@runBlocking
+        }
         if (auditCheckboxProbe() || auditBurstProbe()) {
             // The isolated methods skip the ordinary preceding tests. Own
             // their disposable prerequisites explicitly instead of depending
