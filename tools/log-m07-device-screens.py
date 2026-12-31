@@ -364,7 +364,7 @@ diagnostic_frames = {
                   "background-trash-progress", "background-trash-result",
                   "appearance-navigation", "review-execute", "video-frame", "home-cover", "sort-held-choice", "sort-ready-stage", "editor-single",
                   "home-initial", "home-awaiting", "home-armed", "review-scrolled-return",
-                  "review-rotation-selection", "sort-video-terminal"),
+                  "review-rotation-selection", "sort-video-terminal", "sort-browse-removal"),
     "connected-extra": ("pair-editor-navigation", "pair-editor-fields", "review-expanded-selected", "review-compact-confirmation", "review-select-all", "review-execute",
                         "similarity-duplicate-inventory", "similarity-zoom-a", "similarity-zoom-b", "similarity-identity", "comparison-confirm", "review-checked-tiles", "gallery-compare-split", "gallery-compare-back",
                         "similarity-heatmap-back", "similarity-heatmap-home", "similarity-results-transition", "similarity-difference-state", "similarity-hold-release",

@@ -6434,12 +6434,44 @@ class MediaStoreDeviceTest {
                     assertEquals(1, resolver.delete(late, null, null))
                 }
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
+                // The header can already show two remaining while provider
+                // invalidation is still propagating. Observe the actual
+                // authoritative two-fixture snapshot before opening Browse;
+                // do not reopen or replay the menu/tile on failure.
+                val removed = observedSortUris.single { it !in images }
+                val refreshDeadline = SystemClock.uptimeMillis() + 20_000L
+                var currentSnapshot = false
+                var observation = ""
+                do {
+                    scenario.onActivity { activity ->
+                        val vm = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                        val snapshot = vm.gallerySnapshot.value
+                        val relevant = snapshot.photos.filter { it.uri == old || it.uri == recent || it.uri == removed }
+                        currentSnapshot = !snapshot.failed && relevant.map { it.uri }.toSet() == setOf(old, recent) &&
+                            relevant.all { vm.isGalleryPhotoCurrent(it, snapshot.permissionRevision) }
+                        observation = "revision=${snapshot.permissionRevision} batch=${snapshot.batchRevision} " +
+                            "failed=${snapshot.failed} rows=${relevant.map { it.uri }} current=$currentSnapshot"
+                    }
+                    if (!currentSnapshot) SystemClock.sleep(150)
+                } while (!currentSnapshot && SystemClock.uptimeMillis() < refreshDeadline)
+                assertTrue("Authoritative gallery after fixture removal: $observation", currentSnapshot)
                 // Explicit end lasts this visit, but does not suppress all
                 // unclassified rows on a genuinely new Home -> Sort visit.
-                openLocalDecisions()
-                jumpAction("sortBrowseAlbum", "Browse album")
-                jumpAction("sortBrowseTile:$old", "scope_old_$token.jpg")
-                awaitJump("browse-old-after-late-removal", old)
+                try {
+                    openLocalDecisions()
+                    jumpAction("sortBrowseAlbum", "Browse album")
+                    assertNotNull("Actual Browse grid after one menu action",
+                        device.wait(Until.findObject(By.res("sortBrowseGrid")), 15_000))
+                    val (x, y) = awaitNativeAction(device, "sortBrowseTile:$old", "scope_old_$token.jpg",
+                        enabled = true, stableForMs = 300L, popupScopeTag = "sortBrowseDialog")
+                    assertTrue(device.click(x, y))
+                    awaitJump("browse-old-after-late-removal", old)
+                } catch (failure: Throwable) {
+                    runCatching { captureVisualEvidence("sort-browse-removal-diagnostic", awaitIdle = false) }
+                    throw AssertionError("Browse after fixture removal: $observation; " +
+                        nativeWindowEvidence("sortBrowse", "sortPhoto", "sortProgress", "sortPending", "homeList") +
+                        "; " + foregroundSnapshot(device), failure)
+                }
                 openLocalDecisions()
                 jumpAction("sortSkipToEnd", "Skip to end")
                 awaitText("End of session · 2 unclassified")

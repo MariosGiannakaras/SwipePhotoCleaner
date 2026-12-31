@@ -974,12 +974,25 @@ class SimilarityDeviceTest {
                     assertAuditCheckbox("folder-priority-other", otherTag, otherLabel, false, perform = true)
                     assertAuditCheckbox("folder-priority-other", otherTag, otherLabel, true)
                     findVisibleListNode(device, "exactPlanList", By.textStartsWith("2. " + otherCompact), "Second priority")
-                    auditStage("priority-raise-start")
-                    findVisibleListNode(device, "exactPlanList", By.desc("Raise folder priority").enabled(true), "Raise second priority").click()
-                    findVisibleListNode(device, "exactPlanList", By.textStartsWith("1. " + otherCompact), "Raised first priority")
-                    auditStage("priority-lower-start")
-                    findVisibleListNode(device, "exactPlanList", By.desc("Lower folder priority").enabled(true), "Restore second priority").click()
-                    findVisibleListNode(device, "exactPlanList", By.textStartsWith("2. " + otherCompact), "Restored second priority")
+                    // An icon's enabled state is not its parent's action
+                    // state. Bind the real independent button to the exact
+                    // checked row before one semantic action; do not replay
+                    // a click when the expected rank transition is missing.
+                    try {
+                        auditStage("priority-raise-start")
+                        performAuditRankAction(otherTag, "Raise folder priority")
+                        findVisibleListNode(device, "exactPlanList", By.textStartsWith("1. " + otherCompact), "Raised first priority")
+                        findVisibleListNode(device, "exactPlanList", By.textStartsWith("2. " + compact), "Former first is second")
+                        auditStage("priority-lower-start")
+                        performAuditRankAction(otherTag, "Lower folder priority")
+                        findVisibleListNode(device, "exactPlanList", By.textStartsWith("2. " + otherCompact), "Restored second priority")
+                        findVisibleListNode(device, "exactPlanList", By.textStartsWith("1. " + compact), "Restored first priority")
+                    } catch (failure: Throwable) {
+                        runCatching { capture("audit-compare-failure") }
+                        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_CHECKBOX_STAGE priority-rank-failure " +
+                            nativeWindowEvidence("exactPlanList", "duplicatePriority:"))
+                        throw failure
+                    }
                     assertAuditCheckbox("folder-priority-other", otherTag, otherLabel, true, perform = true)
                     assertAuditCheckbox("folder-priority-other", otherTag, otherLabel, false)
                     assertAuditCheckbox("folder-priority", priorityTag, label, true)
@@ -4093,6 +4106,76 @@ class SimilarityDeviceTest {
             SystemClock.sleep(100)
         } while (SystemClock.uptimeMillis() < deadline)
         throw AssertionError("G-UX-04 $context: $diagnostic")
+    }
+
+    /** One actual enabled/clickable rank button, in the same list and row
+     * as the exact checkbox. A non-actionable icon cannot be the target. */
+    private fun performAuditRankAction(rowTag: String, label: String) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.uiAutomation
+        val deadline = SystemClock.uptimeMillis() + 15_000L
+        var diagnostic = "No coherent native row"
+        do {
+            val root = freshNativeRoot(automation)
+            if (root != null) {
+                val rows = mutableListOf<Rect>()
+                val buttons = mutableListOf<Pair<Rect, AccessibilityNodeInfo>>()
+                var visited = 0
+                var capped = false
+                fun associated(n: AccessibilityNodeInfo, bounds: Rect): Boolean {
+                    if (n.text?.toString() == label || n.contentDescription?.toString() == label) return true
+                    for (i in 0 until n.childCount) {
+                        val child = n.getChild(i) ?: continue
+                        try {
+                            val b = Rect().also { child.getBoundsInScreen(it) }
+                            if (!child.isClickable && child.isVisibleToUser && !b.isEmpty &&
+                                bounds.contains(b) && associated(child, bounds)) return true
+                        } finally { child.recycle() }
+                    }
+                    return false
+                }
+                fun visit(n: AccessibilityNodeInfo, list: Rect?) {
+                    if (++visited > 300) { capped = true; return }
+                    val b = Rect().also { n.getBoundsInScreen(it) }
+                    val viewport = if (n.viewIdResourceName == "exactPlanList") b else list
+                    if (viewport != null && !b.isEmpty && n.isVisibleToUser &&
+                        viewport.contains(b.centerX(), b.centerY())) {
+                        if (n.viewIdResourceName == rowTag && n.isCheckable && n.isChecked && n.isEnabled)
+                            rows += b
+                        if (n.isEnabled && n.isClickable && !n.isCheckable &&
+                            n.actionList.count { it.id == AccessibilityNodeInfo.ACTION_CLICK } == 1 &&
+                            associated(n, b)) buttons += b to AccessibilityNodeInfo.obtain(n)
+                    }
+                    for (i in 0 until n.childCount) {
+                        if (capped) break
+                        val child = n.getChild(i) ?: continue
+                        try { visit(child, viewport) } finally { child.recycle() }
+                    }
+                }
+                try {
+                    if (root.packageName?.toString() == instrumentation.targetContext.packageName)
+                        visit(root, null)
+                    val row = rows.singleOrNull()
+                    val matches = if (row == null) emptyList() else buttons.filter { (bounds, _) ->
+                        bounds.centerX() > row.centerX() &&
+                            bounds.centerY() >= row.top && bounds.centerY() < row.bottom
+                    }
+                    diagnostic = "rows=$rows actions=${buttons.map { it.first }} matched=${matches.size} capped=$capped"
+                    if (!capped && matches.size == 1) {
+                        val button = matches.single().second
+                        assertTrue("Independent enabled rank action $label: $diagnostic",
+                            button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_CHECKBOX_STAGE rank-action $label $diagnostic")
+                        return
+                    }
+                } finally {
+                    buttons.forEach { it.second.recycle() }
+                    root.recycle()
+                }
+            }
+            SystemClock.sleep(150)
+        } while (SystemClock.uptimeMillis() < deadline)
+        throw AssertionError("Missing exact row action $label: $diagnostic")
     }
 
     private fun awaitComparisonAction(
