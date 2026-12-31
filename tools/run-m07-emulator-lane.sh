@@ -4,6 +4,7 @@
 set -euo pipefail
 lane="${1:-}"
 case "$lane" in
+    audit-accessibility|audit-timeout) exec bash tools/run-audit-residual.sh "$lane" ;;
     connected|connected-extra|recovery|motion|viewport) ;;
     *) echo "::error::Unknown emulator lane: $lane"; exit 2 ;;
 esac

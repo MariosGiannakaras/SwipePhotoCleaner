@@ -50,6 +50,14 @@ if len(setup) != 2 or not setup[0].startswith("df -h ") or not setup[1].startswi
 for command in setup:
     subprocess.run(["sh", "-n", "-c", command], check=True)
 subprocess.run(["bash", "-n", "tools/run-m07-emulator-lane.sh"], check=True)
+subprocess.run(["bash", "-n", "tools/run-audit-residual.sh"], check=True)
+# The emulator action splits both command blocks into standalone sh commands.
+# The same guard must actually run in the isolated audit lane before boot.
+residual = [i for i, line in enumerate(lines) if line == "      - name: Validate isolated residual harness"]
+if len(residual) != 1 or lines[residual[0] + 1] != "        if: github.ref == 'refs/heads/ci-audit-residual'" or "          python3 tools/check-emulator-shell.py" not in lines[residual[0] + 2:residual[0] + 7]:
+    sys.exit("Residual lane must run standalone shell preflight")
+if 'audit-accessibility|audit-timeout) exec bash tools/run-audit-residual.sh "$lane" ;;' not in Path("tools/run-m07-emulator-lane.sh").read_text():
+    sys.exit("Missing isolated audit lane dispatch")
 # A failed JVM-only download must not suppress the independent native lane.
 # No continue-on-error and no relaxed test/summary gates.
 def unique_step(name):

@@ -96,6 +96,7 @@ jobs:
       - name: Validate isolated residual harness
         if: github.ref == 'refs/heads/ci-audit-residual'
         run: |
+          python3 tools/check-emulator-shell.py
           bash -n tools/run-audit-residual.sh
           python3 tools/test-d24-instrumentation.py
       - name: Provision security-pinned protobuf runtime (bounded transient download retry)
@@ -313,15 +314,9 @@ jobs:
           # before the emulator allocates userdata. Do not change AVD disk size.
           pre-emulator-launch-script: |
             df -h "$HOME/.android/avd" "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-            if [[ "$SPC_EMULATOR_LANE" != audit-* ]]; then
-              python3 tools/configure-motion-avd.py "$SPC_EMULATOR_LANE" "${ANDROID_AVD_HOME:-$HOME/.android/avd}/test.avd/config.ini"
-            fi
+            python3 tools/configure-motion-avd.py "$SPC_EMULATOR_LANE" "${ANDROID_AVD_HOME:-$HOME/.android/avd}/test.avd/config.ini"
           script: |
-            if [[ "$SPC_EMULATOR_LANE" == audit-* ]]; then
-              bash tools/run-audit-residual.sh "$SPC_EMULATOR_LANE"
-            else
-              bash tools/run-m07-emulator-lane.sh "$SPC_EMULATOR_LANE"
-            fi
+            bash tools/run-m07-emulator-lane.sh "$SPC_EMULATOR_LANE"
       - name: Require independent matched viewport stage
         if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'viewport'
         shell: bash

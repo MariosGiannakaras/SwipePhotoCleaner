@@ -15,7 +15,7 @@ NEW = {"hw.lcd.width": "540", "hw.lcd.height": "1200", "hw.lcd.density": "210",
 
 
 def configure(lane, path):
-    if lane not in ("connected", "connected-extra", "recovery", "motion", "viewport"):
+    if lane not in ("connected", "connected-extra", "recovery", "motion", "viewport", "audit-accessibility", "audit-timeout"):
         raise ValueError(f"Unknown AVD lane: {lane}")
     if lane != "motion":
         return False
