@@ -10,6 +10,12 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2026-12-31 — A2 checkpoint CC / concurrent independent CI execution
+
+User scheduling clarification recorded in CB. Dedicated branch `ci-audit-secrets` created at prior 82796f6 and nonforce advanced to exact scanner/workflow commit 16b325cc947e4acdf20cd3d9e77b8d60c0f5953c. Initial attempt to update nonexistent ref returned 422, no state mutation; used actual branch creation then verified nonforce advancement. [Read-only history scan 52883362691](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52883362691) readback IN_PROGRESS; [Android 52874526085 attempt2](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/52874526085/attempts/2) IN_PROGRESS, prior ten successful jobs retained. Both independent runs were confirmed in progress concurrently. No new Android matrix, production or release change. Secret scanner is an additional audit-evidence lane, not a replacement for existing release gate.
+
+Next: reconcile whichever independent evidence arrives first; triage any redacted signature candidates without exposing values, reconcile exact extra result and proceed through substantive criteria and post-CI independent review; plan coordinated release pins only when allowed. Matrix59 PASS/58 PARTIAL/5 NA, 1/5 milestones, Phase2/4. Local complete checkout/SDK preflight unavailable as recorded; scanner actual local self-test PASS. No APK, no release, no owner action.
+
 ## 2026-12-31 — A2 checkpoint CB / independent parallel audit and release-input preflight
 
 Owner explicitly clarified elapsed completion time is the priority and multiple concurrent CI runs are permitted. New AGENTS.md scheduling rule supersedes older serial/single-run scheduling restrictions, not acceptance gates. Existing run52874526085 attempt2 at dd2c6e8e readback IN_PROGRESS (only extra lane had been retried); no redundant integrated dispatch.
