@@ -146,6 +146,34 @@ class MediaPerformanceDeviceTest {
         fun pssKb(): Int = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.totalPss
 
         try {
+            if (InstrumentationRegistry.getArguments().getString("spc_audit_large_photo") == "true") {
+                val dao = AppDatabase.get(context).dao()
+                val queue = dao.allPending().toSet()
+                val uri = create(0, 4000, 3000, true)
+                val catalog = MediaCatalog(context)
+                val photo = catalog.loadPhotos().single { it.uri == uri }
+                assertTrue("Actual 12MP textured fixture must exercise substantial JPEG I/O", photo.size > 500_000L)
+                val original = digest(uri)
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                requireNotNull(resolver.openInputStream(uri)).use {
+                    android.graphics.BitmapFactory.decodeStream(it, null, bounds)
+                }
+                assertEquals(4000, bounds.outWidth)
+                assertEquals(3000, bounds.outHeight)
+                val manager = requireNotNull(context.getSystemService(android.app.ActivityManager::class.java))
+                val before = pssKb()
+                verifyRepeatedResourceUse(context, photo, original)
+                val after = pssKb()
+                assertArrayEquals(original, digest(uri))
+                assertEquals(photo, catalog.loadPhotos().single { it.uri == uri })
+                assertTrue(catalog.matchesCurrent(photo))
+                assertEquals(queue, dao.allPending().toSet())
+                Log.i("SPC_AUDIT_A11Y", "AUDIT_LARGE_PHOTO_PASS width=4000 height=3000 cycles=26 " +
+                    "bytes=" + photo.size + " memory_class_mb=" + manager.memoryClass +
+                    " low_ram=" + manager.isLowRamDevice + " pss_before_kb=" + before +
+                    " pss_after_kb=" + after + " original_unchanged=true queue_unchanged=true")
+                return@runBlocking
+            }
             verifyXmpOriginalClaims()
             repeat(48) { create(it, 640, 480, false) }
             val large = create(48, 2048, 1536, true)

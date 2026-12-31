@@ -4720,8 +4720,90 @@ class MediaStoreDeviceTest {
     @Test fun approvedForeignTrashContinuesAfterTaskRemovalAndReportsNotification() =
         backgroundBatchContinuesAfterActivityCloses(isTrash = true)
 
+    /** Observe the real foreground MainActivity's result publication, not
+     * the isolated ReviewScreen or an injected ViewModel message. A bounded
+     * event window is not a screen reader speech oracle. */
+    private fun observeRootBatchFeedback(batchId: String, total: Int, release: () -> Unit) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val prefix = "Completed " + total + " of " + total + " selected. 0 of this batch remain pending."
+        var label: String? = null
+        var rootPresent = false
+        var matches = 0
+        var directLive = 0
+        var ancestorLive = 0
+        var visited = 0
+        var capped = false
+        var events = 0
+        var related = 0
+        var liveSource = 0
+        var unavailable = 0
+        try {
+            automation.executeAndWaitForEvent(Runnable {
+                release()
+                val deadline = SystemClock.uptimeMillis() + 60_000
+                do {
+                    val result = MediaBatchRuntime.result.value?.takeIf { it.id == batchId }
+                    if (result != null) {
+                        assertTrue("Actual operation must succeed: " + result.message, result.success)
+                        assertTrue("Actual receipt feedback must state verified outcome", result.message.startsWith(prefix))
+                        label = result.message
+                        val root = freshNativeRoot(automation)
+                        matches = 0; directLive = 0; ancestorLive = 0; visited = 0; capped = false
+                        fun visit(node: AccessibilityNodeInfo, inherited: Boolean) {
+                            if (++visited > 3000) { capped = true; return }
+                            val live = node.liveRegion != android.view.View.ACCESSIBILITY_LIVE_REGION_NONE
+                            if (node.isVisibleToUser && (node.text?.toString() == label ||
+                                    node.contentDescription?.toString() == label)) {
+                                matches++
+                                if (live) directLive++
+                                if (inherited) ancestorLive++
+                            }
+                            for (i in 0 until node.childCount) {
+                                if (capped) break
+                                val child = node.getChild(i) ?: continue
+                                try { visit(child, inherited || live) } finally { child.recycle() }
+                            }
+                        }
+                        rootPresent = root?.packageName?.toString() == context.packageName
+                        if (root != null) try { if (rootPresent) visit(root, false) } finally { root.recycle() }
+                        if (matches > 0) break
+                    }
+                    SystemClock.sleep(80)
+                } while (SystemClock.uptimeMillis() < deadline)
+            }, { event ->
+                if (event.packageName?.toString() == context.packageName) {
+                    events++
+                    var match = label != null && (event.text.any { it?.toString() == label } ||
+                        event.contentDescription?.toString() == label)
+                    val source = runCatching { event.source }.getOrNull()
+                    if (source == null) unavailable++ else try {
+                        match = match || (label != null && (source.text?.toString() == label ||
+                            source.contentDescription?.toString() == label))
+                        if (match && source.liveRegion != android.view.View.ACCESSIBILITY_LIVE_REGION_NONE)
+                            liveSource++
+                    } finally { source.recycle() }
+                    if (match) related++
+                }
+                events >= 256
+            }, 1800L).recycle()
+        } catch (_: java.util.concurrent.TimeoutException) {
+            // Expected when the bounded event window has fewer than 256 events.
+            // Zero related events remains an observation, never a speech PASS.
+        }
+        Log.i("SPC_AUDIT_A11Y", "AUDIT_ROOT_STATUS_OBSERVED root=" + rootPresent +
+            " matches=" + matches + " direct_live=" + directLive + " ancestor_live=" + ancestorLive +
+            " visited=" + visited + " tree_capped=" + capped + " events=" + events +
+            " label_events=" + related + " live_source_events=" + liveSource +
+            " source_unavailable=" + unavailable + " event_capped=" + (events >= 256))
+        assertTrue("Production MainActivity root must be observed", rootPresent)
+        assertFalse("Production status tree must not be capped", capped)
+        assertEquals("Exactly one visible actual terminal feedback label", 1, matches)
+    }
+
     private fun backgroundBatchContinuesAfterActivityCloses(isTrash: Boolean) = runBlocking<Unit> {
         val auditTimeout = InstrumentationRegistry.getArguments().getString("spc_audit_fgs_timeout") == "true"
+        val auditRootStatus = InstrumentationRegistry.getArguments().getString("spc_audit_root_status") == "true"
+        check(!auditRootStatus || (!auditTimeout && !isTrash))
         if (auditTimeout) {
             check(!isTrash && android.os.Build.VERSION.SDK_INT >= 35)
         }
@@ -4768,7 +4850,24 @@ class MediaStoreDeviceTest {
                 "Background batch destination").click()
             requireNotNull(device.wait(Until.findObject(By.text("Select")), 12_000)).click()
             requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 12_000)).click()
-            clickReviewExecute(device, isTrash = isTrash, count = photos.size)
+            if (auditRootStatus) {
+                val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                var received = false
+                var type = 0
+                try {
+                    val event = automation.executeAndWaitForEvent(Runnable {
+                        clickReviewExecute(device, isTrash = false, count = photos.size)
+                    }, { e -> e.packageName?.toString() == context.packageName &&
+                        (e.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                            e.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) }, 8000L)
+                    received = true
+                    type = event.eventType
+                    event.recycle()
+                } catch (_: java.util.concurrent.TimeoutException) {
+                    // The actual confirmation must still exist; do not replay input.
+                }
+                Log.i("SPC_AUDIT_A11Y", "AUDIT_ROOT_STATUS_CONTROL received=" + received + " type=" + type)
+            } else clickReviewExecute(device, isTrash = isTrash, count = photos.size)
             requireNotNull(device.wait(Until.findObject(By.text("Continue")), 12_000)).click()
             val approve = device.wait(Until.findObject(By.res("android", "button1")), 12_000)
                 ?: requireNotNull(device.wait(Until.findObject(By.text(if (isTrash) "Move to trash" else "Allow")), 8_000))
@@ -4797,6 +4896,7 @@ class MediaStoreDeviceTest {
             // Hold the same queue lock as the service, so the fixture proves
             // actual writes occur after Activity destruction even on a fast runner.
             MediaBatchRuntime.queueLock.lock()
+            var lockHeld = true
             try {
                 approve.click()
                 val startDeadline = SystemClock.uptimeMillis() + 20_000
@@ -4836,6 +4936,31 @@ class MediaStoreDeviceTest {
                     // Removing the actual task, rather than only navigating,
                     // exercises stopWithTask=false while the service is reserved.
                     activity.onActivity { it.finishAndRemoveTask() }
+                }
+                if (auditRootStatus) {
+                    val batch = requireNotNull(MediaBatchRuntime.moveStop.value).batchId
+                    observeRootBatchFeedback(batch, photos.size) {
+                        MediaBatchRuntime.queueLock.unlock()
+                        lockHeld = false
+                    }
+                    val actualReceipt = kotlinx.coroutines.withTimeout(60_000) {
+                        dao.observeBatchReceipt().first { rows ->
+                            rows.any { it.batchId == batch && it.status != "running" }
+                        }.single { it.batchId == batch }
+                    }
+                    receiptId = actualReceipt.batchId
+                    assertEquals("completed", actualReceipt.status)
+                    assertEquals(photos.size, actualReceipt.processed)
+                    assertEquals(photos.size, actualReceipt.verified)
+                    assertFalse(MediaBatchRuntime.busy.value)
+                    for (photo in photos) {
+                        assertNull(dao.pendingFor(photo.toString()))
+                        assertEquals(target, metadata(photo).path)
+                        assertEquals(originals.getValue(photo), hash(photo))
+                    }
+                    Log.i("SPC_AUDIT_A11Y", "AUDIT_ROOT_STATUS_PASS rows=" + photos.size +
+                        " exact_receipt=true bytes_unchanged=true runtime_released=true")
+                    return@runBlocking
                 }
                 // The production grant must remain valid after Activity destruction.
                 activity.close()
@@ -4906,7 +5031,7 @@ class MediaStoreDeviceTest {
                 }
                 captureNotificationEvidence(device, progressTitle, progressText, progressLabel)
             } finally {
-                MediaBatchRuntime.queueLock.unlock()
+                if (lockHeld) MediaBatchRuntime.queueLock.unlock()
             }
             val receipt = kotlinx.coroutines.withTimeout(60_000) {
                 dao.observeBatchReceipt().first { rows ->

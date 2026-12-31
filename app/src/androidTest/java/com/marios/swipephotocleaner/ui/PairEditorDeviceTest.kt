@@ -4,6 +4,13 @@ import android.view.View
 import android.util.Log
 import android.view.WindowInsets
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsProperties
+import kotlin.math.pow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -190,7 +197,123 @@ class PairEditorDeviceTest {
         }
     }
 
+    /** Real compact Compose layout and actual IME observation. The Surface
+     * uses the same opaque background/content role as MainActivity. Sample
+     * original rendered pixels of the visible validation text, not WebP. */
+    private fun auditCompactEditor() {
+        val appearance = mutableStateOf(Appearance.LIGHT)
+        val mixed = "Mixed Ελληνικά العربية"
+        val chosen = "Pictures/Audit Ελληνικά العربية/"
+        val pair = FolderPair(42, "Pictures/AuditLeft/", "Pictures/AuditRight/")
+        var saves = 0
+        var exits = 0
+        lateinit var editorView: View
+        compose.setContent {
+            OrganizerTheme(appearance.value) {
+                editorView = LocalView.current
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                    Box(Modifier.size(320.dp, 400.dp)) {
+                        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
+                            contentColor = MaterialTheme.colorScheme.onBackground) {
+                            PairEditorScreen(pair, listOf(chosen), emptyList(), emptyMap(),
+                                onSave = { _, _, _, _, _, _ -> saves++ }, onBack = { exits++ })
+                        }
+                    }
+                }
+            }
+        }
+        val left = compose.onNodeWithTag("pairEditorLeftPath")
+        val leftName = compose.onNodeWithTag("pairEditorLeftName")
+        val right = compose.onNodeWithTag("pairEditorRightPath")
+        val rightName = compose.onNodeWithTag("pairEditorRightName")
+        val save = compose.onNodeWithTag("pairEditorSave")
+        val validation = compose.onNodeWithTag("pairEditorValidation")
+        val expected = "Use a valid relative folder path."
+        rightName.performScrollTo().performTextReplacement(mixed)
+        left.performScrollTo().performTextReplacement("/invalid/")
+        left.assertIsDisplayed()
+        val error = left.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
+        assertEquals("Validation must be associated with the invalid field", expected, error)
+        save.assertIsNotEnabled()
+        validation.assertIsDisplayed().assertTextContains(expected)
+        fun hideIme() {
+            compose.runOnIdle { editorView.windowInsetsController?.hide(WindowInsets.Type.ime()) }
+            compose.waitUntil(timeoutMillis = 8_000L) {
+                compose.runOnIdle { editorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false }
+            }
+        }
+        left.performTouchInput { click(center) }
+        left.assertIsFocused()
+        val imeShown = runCatching {
+            compose.waitUntil(timeoutMillis = 5_000L) {
+                compose.runOnIdle { editorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true }
+            }
+        }.isSuccess
+        val focusedBounds = left.fetchSemanticsNode().boundsInRoot
+        left.assertIsDisplayed()
+        hideIme()
+        // Measure only actual fully covered glyph/background pixels of a
+        // known opaque text role; antialiased edge pixels are not text colors.
+        fun luminance(argb: Int): Double {
+            fun linear(v: Int): Double {
+                val s = v / 255.0
+                return if (s <= 0.04045) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4)
+            }
+            return 0.2126 * linear((argb ushr 16) and 255) +
+                0.7152 * linear((argb ushr 8) and 255) + 0.0722 * linear(argb and 255)
+        }
+        for (theme in listOf(Appearance.LIGHT, Appearance.DARK)) {
+            compose.runOnIdle { appearance.value = theme }
+            compose.waitForIdle()
+            validation.assertIsDisplayed().assertTextContains(expected)
+            val colors = if (theme == Appearance.LIGHT) OrganizerLightColors else OrganizerDarkColors
+            val fg = colors.error.toArgb()
+            val bg = colors.background.toArgb()
+            val pixels = validation.captureToImage().toPixelMap()
+            var foreground = 0
+            var background = 0
+            for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
+                when (pixels[x, y].toArgb()) {
+                    fg -> foreground++
+                    bg -> background++
+                }
+            }
+            val a = luminance(fg)
+            val b = luminance(bg)
+            val ratio = (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+            Log.i("SPC_AUDIT_A11Y", "AUDIT_EDITOR_CONTRAST theme=" + theme.name +
+                " fg=" + fg.toUInt().toString(16) + " bg=" + bg.toUInt().toString(16) +
+                " fg_pixels=" + foreground + " bg_pixels=" + background +
+                " width=" + pixels.width + " height=" + pixels.height + " ratio=" + ratio)
+            assertTrue("Actual opaque foreground and background samples required", foreground > 0 && background > 0)
+            assertTrue("Normal validation text must meet 4.5:1 contrast", ratio >= 4.5)
+        }
+        rightName.performScrollTo().assertTextContains(mixed)
+        right.performScrollTo().assertTextContains("Pictures/AuditRight/")
+        hideIme()
+        compose.onNodeWithTag("pairEditorLeftPicker").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("folderPickerSearch").performTextReplacement("Audit")
+        compose.onNodeWithTag("folderPickerPath:" + chosen).assertIsDisplayed().performClick()
+        left.performScrollTo().assertTextContains(chosen)
+        leftName.performScrollTo().performTouchInput { click(center) }
+        leftName.assertIsFocused().assertIsDisplayed()
+        hideIme()
+        rightName.performScrollTo().assertTextContains(mixed)
+        right.performScrollTo().assertTextContains("Pictures/AuditRight/")
+        hideIme()
+        save.assertIsDisplayed().assertIsEnabled().assertTextContains("Save pair")
+        compose.runOnIdle { assertEquals(0, saves); assertEquals(0, exits) }
+        Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPACT_EDITOR_PASS font=2.0 width_dp=320 height_dp=400 " +
+            "error_associated=true mixed_retained=true picker_return=true refocused=true ime_visible=" +
+            imeShown + " focused_bounds=" + focusedBounds + " saves=0")
+    }
+
     @Test fun newPairCannotRemoveAnything() {
+        if (InstrumentationRegistry.getArguments().getString("spc_audit_compact_editor") == "true") {
+            auditCompactEditor()
+            return
+        }
         var saved: Pair<String, String>? = null
         var saveCalls = 0
         lateinit var editorView: View
