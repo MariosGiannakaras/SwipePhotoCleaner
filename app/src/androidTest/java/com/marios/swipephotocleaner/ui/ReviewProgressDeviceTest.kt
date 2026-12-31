@@ -200,7 +200,22 @@ class ReviewProgressDeviceTest {
 
         // The compact filter sections are disclosure only. Neither selecting
         // a draft option nor cancelling may apply or change the selection.
-        compose.onNodeWithTag("reviewFilters").performClick()
+        if (InstrumentationRegistry.getArguments().getString("spc_audit_status_control") == "true") {
+            // Positive control for the same event transport: opening an actual
+            // Compose dialog. Missing events do not prove absent announcements.
+            val info = automation.serviceInfo
+            var received = false
+            var eventType = 0
+            try {
+                val event = automation.executeAndWaitForEvent(Runnable {
+                    compose.onNodeWithTag("reviewFilters").performClick()
+                }, { it.packageName?.toString() == appPackage }, 1800L)
+                try { received = true; eventType = event.eventType } finally { event.recycle() }
+            } catch (_: java.util.concurrent.TimeoutException) { }
+            compose.waitForIdle()
+            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_STATUS_CONTROL received=$received type=$eventType " +
+                "eventMask=${info.eventTypes} flags=${info.flags}")
+        } else compose.onNodeWithTag("reviewFilters").performClick()
         compose.onNodeWithTag("reviewFilterOption:Media:photo").assertDoesNotExist()
         compose.onNodeWithTag("reviewFilterSection:Media").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithTag("reviewFilterOption:Media:photo").performScrollTo().assertIsDisplayed().performClick()

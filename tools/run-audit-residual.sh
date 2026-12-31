@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Exact selected existing methods only; never ordinary connected or release gate.
+set -euo pipefail
+lane="${1:?audit lane}"
+test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+test "${GITHUB_REF:-}" = refs/heads/ci-audit-residual
+case "$lane" in audit-accessibility|audit-timeout) ;; *) exit 2 ;; esac
+test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
+test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+adb shell getprop ro.build.fingerprint
+app=com.marios.swipephotocleaner
+runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
+out="$(mktemp -d "$RUNNER_TEMP/spc-residual.XXXXXXXX")"
+key=data_sync_fgs_timeout_duration
+changed=0
+old_timeout=
+cleanup() {
+    local rc=$?
+    if (( changed )); then
+        if [[ "$old_timeout" == null ]]; then
+            adb shell device_config delete activity_manager "$key" || rc=1
+        else
+            adb shell device_config put activity_manager "$key" "$old_timeout" || rc=1
+        fi
+        [[ "$(adb shell device_config get activity_manager "$key" | tr -d '\r')" == "$old_timeout" ]] || rc=1
+    fi
+    if (( rc != 0 )); then
+        timeout 15s adb logcat -b crash -d -v threadtime -t 100 || true
+        timeout 15s adb shell dumpsys activity exit-info "$app" | head -n 80 || true
+    fi
+    rm -rf "$out"
+    exit "$rc"
+}
+trap cleanup EXIT
+packages="$(adb shell pm list packages "$app" | tr -d '\r')"
+if grep -Fxq -e "package:$app" -e "package:$app.test" -e "package:$app.m06fixture" <<< "$packages"; then
+    echo "::error::Residual runner must have a fresh application baseline"
+    exit 1
+fi
+python3 tools/check-emulator-display.py --fixture-apk m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
+adb install app/build/outputs/apk/debug/app-debug.apk
+adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell pm list instrumentation | tr -d '\r' | grep -Fx "instrumentation:$runner (target=$app)"
+run_method() {
+    local klass="$1" method="$2" flag="$3" rc=0
+    adb logcat -c
+    timeout --signal=TERM --kill-after=20s 25m adb shell am instrument -w -r \
+        -e class "$klass#$method" -e "$flag" true "$runner" |
+        tr -d '\r' | tee "$out/$flag.txt" || rc=$?
+    # Retain exact bounded synthetic observation lines even on a failed method.
+    adb logcat -d -v brief -s SPC_AUDIT_A11Y:I SPC_AUDIT_TIMEOUT:I SPC_BATCH_NOTIFICATION:I ActivityManager:I '*:S' |
+        tr -d '\r' > "$out/$flag.log"
+    grep -E 'AUDIT_(CHECKBOX_OBSERVED|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS)|FGS .*timed out:.*MediaBatchService' "$out/$flag.log" || true
+    test "$rc" = 0
+    python3 tools/check-d24-instrumentation.py "$out/$flag.txt" "$klass" "$method"
+}
+if [[ "$lane" == audit-accessibility ]]; then
+    run_method "$app.data.SimilarityDeviceTest" bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia spc_audit_checkbox
+    for context in comparison last-copy folder-priority keep-copy; do
+        [[ "$(grep -c "AUDIT_CHECKBOX_OBSERVED context=$context " "$out/spc_audit_checkbox.log" || true)" == 1 ]]
+    done
+    # Fresh app and fixture state for the existing synthetic status observer;
+    # do not change enabled system accessibility services or grant policy.
+    adb shell am force-stop "$app"
+    run_method "$app.ui.ReviewProgressDeviceTest" runningReceiptSuppressesTransientGridAndRestoresActualPartialResult spc_audit_status_control
+    for marker in AUDIT_STATUS_CONTROL AUDIT_BATCH_STATUS_OBSERVED; do
+        [[ "$(grep -c "$marker " "$out/spc_audit_status_control.log" || true)" == 1 ]]
+    done
+    echo "AUDIT_RESIDUAL_ACCESS_OBSERVATIONS_COMPLETE contexts=4 status=5 control=1"
+else
+    old_timeout="$(adb shell device_config get activity_manager "$key" | tr -d '\r')"
+    [[ "$old_timeout" == null || "$old_timeout" =~ ^[0-9]+$ ]]
+    changed=1
+    adb shell device_config put activity_manager "$key" 15000
+    test "$(adb shell device_config get activity_manager "$key" | tr -d '\r')" = 15000
+    run_method "$app.data.MediaStoreDeviceTest" approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification spc_audit_fgs_timeout
+    [[ "$(grep -c 'AUDIT_FGS_PREWRITE_TIMEOUT_PASS ' "$out/spc_audit_fgs_timeout.log" || true)" == 1 ]]
+    # Android itself, not just an application result, must identify the
+    # real timed-out foreground service. No test invokes its callback.
+    [[ "$(grep -Ec 'FGS [(]dataSync[)] timed out:.*com[.]marios[.]swipephotocleaner.*MediaBatchService' "$out/spc_audit_fgs_timeout.log" || true)" == 1 ]]
+    if grep -Eq 'FGS Crashed:.*MediaBatchService|did not stop within its timeout:.*MediaBatchService' "$out/spc_audit_fgs_timeout.log"; then exit 1; fi
+    echo "AUDIT_RESIDUAL_TIMEOUT_COMPLETE phase=prewrite os_timeout=true"
+fi

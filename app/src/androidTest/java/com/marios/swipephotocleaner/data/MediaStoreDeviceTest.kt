@@ -4654,6 +4654,10 @@ class MediaStoreDeviceTest {
         backgroundBatchContinuesAfterActivityCloses(isTrash = true)
 
     private fun backgroundBatchContinuesAfterActivityCloses(isTrash: Boolean) = runBlocking<Unit> {
+        val auditTimeout = InstrumentationRegistry.getArguments().getString("spc_audit_fgs_timeout") == "true"
+        if (auditTimeout) {
+            check(!isTrash && android.os.Build.VERSION.SDK_INT >= 35)
+        }
         val token = System.nanoTime()
         val target = "Pictures/BackgroundBatch$token/"
         val owner = Uri.parse("content://com.marios.swipephotocleaner.m06fixture")
@@ -4662,8 +4666,10 @@ class MediaStoreDeviceTest {
         }
         val ids = photos.map { it.toString() }.toSet()
         val originals = photos.associateWith(::hash)
+        val originalMetadata = if (auditTimeout) photos.associateWith(::metadata) else emptyMap()
         val dao = AppDatabase.get(context).dao()
-        val oldReceipt = dao.lastBatchReceipt()?.batchId
+        val originalReceipt = dao.lastBatchReceipt()
+        val oldReceipt = originalReceipt?.batchId
         val pair = FolderPair(leftPath = "Pictures/BackgroundOther$token/", rightPath = target)
         val pairId = if (isTrash) null else dao.savePair(pair)
         val progressLabel = if (isTrash) "background-trash-progress" else "background-operation-progress"
@@ -4688,6 +4694,7 @@ class MediaStoreDeviceTest {
                 dao.savePending(if (isTrash) decision(photo).copy(target = "trash", destinationPath = null)
                     else decision(photo, target))
             }
+            val staged = if (auditTimeout) dao.allPending().filter { it.photoUri in ids }.toSet() else emptySet()
             val activity = ActivityScenario.launch(MainActivity::class.java)
             scenario = activity
             awaitStableHomeControl(device, if (isTrash) By.res("homePendingTrash") else By.res("folderPreview:$target"),
@@ -4767,6 +4774,46 @@ class MediaStoreDeviceTest {
                 activity.close()
                 device.pressHome()
                 assertTrue("Operation still reserved after Activity closes", MediaBatchRuntime.busy.value)
+                if (auditTimeout) {
+                    // Host sets/restores Android's documented dataSync time limit.
+                    // Hold the real queue lock until the OS cancels the real service;
+                    // no manual onTimeout, stopService, force-stop or media mutation.
+                    val batch = requireNotNull(MediaBatchRuntime.moveStop.value).batchId
+                    val deadline = SystemClock.uptimeMillis() + 60_000
+                    while (MediaBatchRuntime.busy.value && SystemClock.uptimeMillis() < deadline)
+                        SystemClock.sleep(100)
+                    assertFalse("Android timeout must retire the reserved service", MediaBatchRuntime.busy.value)
+                    val result = requireNotNull(MediaBatchRuntime.result.value)
+                    assertEquals(batch, result.id)
+                    assertFalse(result.success)
+                    assertTrue(result.message.contains("interrupted", ignoreCase = true))
+                    assertNull(MediaBatchRuntime.moveStop.value)
+                    val resultDeadline = SystemClock.uptimeMillis() + 10_000
+                    while (SystemClock.uptimeMillis() < resultDeadline &&
+                        (notifications.activeNotifications.any { it.id == MediaBatchService.NOTIFICATION } ||
+                         notifications.activeNotifications.none { it.id == MediaBatchService.RESULT_NOTIFICATION }))
+                        SystemClock.sleep(100)
+                    assertFalse(notifications.activeNotifications.any { it.id == MediaBatchService.NOTIFICATION })
+                    val terminal = requireNotNull(notifications.activeNotifications.firstOrNull {
+                        it.id == MediaBatchService.RESULT_NOTIFICATION
+                    }).notification
+                    assertEquals("Photo operation interrupted", terminal.extras
+                        .getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString())
+                    assertEquals("0 of ${photos.size} verified · ${photos.size} need review", terminal.extras
+                        .getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString())
+                    assertEquals(0, terminal.flags and (android.app.Notification.FLAG_ONGOING_EVENT or
+                        android.app.Notification.FLAG_FOREGROUND_SERVICE))
+                    assertEquals(photos.size, staged.size)
+                    assertEquals(staged, dao.allPending().filter { it.photoUri in ids }.toSet())
+                    assertEquals(originalReceipt, dao.lastBatchReceipt())
+                    for (photo in photos) {
+                        assertEquals(originalMetadata.getValue(photo), metadata(photo))
+                        assertEquals(originals.getValue(photo), hash(photo))
+                        assertFalse(isTrashed(photo))
+                    }
+                    Log.i("SPC_AUDIT_TIMEOUT", "AUDIT_FGS_PREWRITE_TIMEOUT_PASS rows=${photos.size} verified=0 queue_unchanged=true originals_unchanged=true runtime_released=true receipt_unchanged=true")
+                    return@runBlocking
+                }
                 captureNotificationEvidence(device, progressTitle, progressText, progressLabel)
             } finally {
                 MediaBatchRuntime.queueLock.unlock()

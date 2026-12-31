@@ -14,6 +14,7 @@ on:
       - ci-validation
       - ci-emulator
       - ci-review-launch-correction
+      - ci-audit-residual
 
 permissions:
   contents: read
@@ -40,7 +41,7 @@ jobs:
       matrix:
         # A single exact-source workflow, with separate disposable emulators.
         # Source-only validation retains a single job.
-        include: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('[{"lane":"connected","viewport_profile":"none"},{"lane":"connected-extra","viewport_profile":"none"},{"lane":"recovery","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"},{"lane":"viewport","viewport_profile":"standard"},{"lane":"viewport","viewport_profile":"large-text"}]') || github.ref == 'refs/heads/ci-review-launch-correction' && fromJSON('[{"lane":"connected-extra","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"}]') || fromJSON('[{"lane":"connected","viewport_profile":"none"}]') }}
+        include: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('[{"lane":"connected","viewport_profile":"none"},{"lane":"connected-extra","viewport_profile":"none"},{"lane":"recovery","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"},{"lane":"viewport","viewport_profile":"standard"},{"lane":"viewport","viewport_profile":"large-text"}]') || github.ref == 'refs/heads/ci-review-launch-correction' && fromJSON('[{"lane":"connected-extra","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"}]') || github.ref == 'refs/heads/ci-audit-residual' && fromJSON('[{"lane":"audit-accessibility","viewport_profile":"none"},{"lane":"audit-timeout","viewport_profile":"none"}]') || fromJSON('[{"lane":"connected","viewport_profile":"none"}]') }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -92,6 +93,11 @@ jobs:
           bash -n tools/run-m07-connected.sh
           bash -n tools/run-m07-emulator-lane.sh
           for script in tools/verify-m06-*.sh; do bash -n "$script" || exit; done
+      - name: Validate isolated residual harness
+        if: github.ref == 'refs/heads/ci-audit-residual'
+        run: |
+          bash -n tools/run-audit-residual.sh
+          python3 tools/test-d24-instrumentation.py
       - name: Provision security-pinned protobuf runtime (bounded transient download retry)
         run: bash tools/prepare-protobuf.sh
       - name: Provision exact Android test runtime dependencies (D24 preflight)
@@ -99,14 +105,14 @@ jobs:
         if: matrix.lane != 'viewport'
         run: bash tools/prepare-d24-runtime.sh
       - name: Enable hardware-accelerated Android emulator
-        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction')
+        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || github.ref == 'refs/heads/ci-audit-residual')
         shell: bash
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Reclaim disposable runner disk space for Android 17
-        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction')
+        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || github.ref == 'refs/heads/ci-audit-residual')
         shell: bash
         run: |
           set -euo pipefail
@@ -133,7 +139,7 @@ jobs:
           df -h "$HOME" "$sdk_root"
       - name: Resolve available stable Android 17 system image with modern SDK tools
         id: android17_image
-        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction')
+        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || github.ref == 'refs/heads/ci-audit-residual')
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -192,7 +198,7 @@ jobs:
           printf 'api=%s\ntarget=%s\npackage=%s\n' "${api_package#android-}" "$target" "$package" >> "$GITHUB_OUTPUT"
           echo "Selected Android 17 image: $package"
       - name: 'Android 17 image ${{ steps.android17_image.outputs.package }}'
-        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction')
+        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || github.ref == 'refs/heads/ci-audit-residual')
         run: 'true'
       - name: Provision physical-display video decoder
         # Only the common synthetic video/launch host-test owner and the
@@ -211,7 +217,7 @@ jobs:
           ffmpeg -version
           command -v ffprobe
       - name: Prepare bounded synthetic screenshot log encoder
-        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction')
+        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || github.ref == 'refs/heads/ci-audit-residual')
         shell: bash
         run: |
           python3 -m venv "$RUNNER_TEMP/spc-visual-env"
@@ -233,7 +239,7 @@ jobs:
           fi
           echo "$RUNNER_TEMP/spc-visual-env/bin" >> "$GITHUB_PATH"
       - name: Prepare ephemeral debug app, instrumentation and fixture before emulator boot
-        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction')
+        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || github.ref == 'refs/heads/ci-audit-residual')
         # Build on this disposable runner before reserving 4 GiB for the AVD.
         # The connected command can then reuse packaging outputs and report XML
         # within its bounded runtime; never upload or release these debug APKs.
@@ -250,7 +256,7 @@ jobs:
         if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'connected'
         run: python3 tools/check-release-upgrade-abi.py
       - name: Verify actual ephemeral debug APK manifest
-        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'connected'
+        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || github.ref == 'refs/heads/ci-audit-residual') && (matrix.lane == 'connected' || github.ref == 'refs/heads/ci-audit-residual')
         run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 27 --version 0.1.26 --debug
       - name: Pin previously distributed APK for disposable viewport comparison
         if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'viewport'
@@ -263,7 +269,7 @@ jobs:
           gh release download v0.1.25 --repo "$GITHUB_REPOSITORY" --pattern SwipePhotoCleaner-0.1.25.apk --dir "$RUNNER_TEMP/spc-viewport-baseline"
           (cd "$RUNNER_TEMP/spc-viewport-baseline"; printf '%s\n' '4795875a3b3c781e40fdb6026fbce3120572c7c6daaf847d67b37628f59a76d0  SwipePhotoCleaner-0.1.25.apk' | sha256sum -c -)
       - name: Select emulator CPU count from available host cores
-        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction')
+        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || github.ref == 'refs/heads/ci-audit-residual')
         id: emulator_cpu
         shell: bash
         run: |
@@ -282,7 +288,7 @@ jobs:
           printf 'cores=%s\n' "$cores" >> "$GITHUB_OUTPUT"
           echo "Emulator guest cores=$cores of $available available host cores"
       - name: Run on actual Android 37 MediaStore in disposable emulator
-        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction')
+        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || github.ref == 'refs/heads/ci-audit-residual')
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
           SPC_COMPACT_VISUAL: '1'
@@ -307,9 +313,15 @@ jobs:
           # before the emulator allocates userdata. Do not change AVD disk size.
           pre-emulator-launch-script: |
             df -h "$HOME/.android/avd" "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-            python3 tools/configure-motion-avd.py "$SPC_EMULATOR_LANE" "${ANDROID_AVD_HOME:-$HOME/.android/avd}/test.avd/config.ini"
+            if [[ "$SPC_EMULATOR_LANE" != audit-* ]]; then
+              python3 tools/configure-motion-avd.py "$SPC_EMULATOR_LANE" "${ANDROID_AVD_HOME:-$HOME/.android/avd}/test.avd/config.ini"
+            fi
           script: |
-            bash tools/run-m07-emulator-lane.sh "$SPC_EMULATOR_LANE"
+            if [[ "$SPC_EMULATOR_LANE" == audit-* ]]; then
+              bash tools/run-audit-residual.sh "$SPC_EMULATOR_LANE"
+            else
+              bash tools/run-m07-emulator-lane.sh "$SPC_EMULATOR_LANE"
+            fi
       - name: Require independent matched viewport stage
         if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'viewport'
         shell: bash
