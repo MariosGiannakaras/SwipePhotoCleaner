@@ -221,7 +221,7 @@ class SimilarityDeviceTest {
             val a1 = create("A", "20261208_131415_001.jpg", red)
             val a2 = create("A", "20261208_131415_002.jpg", blue)
             val unique = create("A", "20261208_131415_003.jpg", green)
-            val b1 = create("B", "renamed.jpg", red)
+            val b1 = create("B", if (auditCheckboxProbe()) "20261208_131415_001.jpg" else "renamed.jpg", red)
             val b2 = create("B", "different-name.jpg", blue)
             val photos = settledPhotos()
             assertEquals(5, photos.size)
@@ -768,13 +768,46 @@ class SimilarityDeviceTest {
                 node("Choose photo decisions")
                 requireNotNull(device.wait(Until.findObject(By.res("comparisonSelectedCount").text("0 selected")), 15_000))
                 awaitNativeAction(device, "confirmComparisonDecision", "Confirm 0", enabled = false)
+                if (auditCheckboxProbe()) {
+                    // Independent Compare deliberately ignores Swipe folder
+                    // exclusions. Exercise actual unavailable-pending state
+                    // using a locked synthetic row, without a provider write
+                    // or starting a media operation. Restore the exact queue.
+                    val photo = burst.photos.first()
+                    val tag = "comparisonDecision:${photo.uri}"
+                    val label = "Select ${photo.name} · ${photo.path} · ${photo.volume}"
+                    val locked = PendingDecision(photo.uri.toString(), null, "trash", photo.path,
+                        photo.volume, photo.name, photo.captureMs, photo.modifiedMs,
+                        sourceSize = photo.size, operationState = "quarantined",
+                        sourceGeneration = photo.generation, sourceVersion = photo.databaseVersion,
+                        sourceAddedGeneration = photo.addedGeneration)
+                    assertNull(dao.pendingFor(locked.photoUri))
+                    try {
+                        dao.savePending(locked)
+                        findVisibleListNode(device, "comparisonDecisionList", By.res(tag), "Unavailable comparison checkbox")
+                        assertAuditCheckbox("comparison-disabled", tag, label, false, enabled = false)
+                        awaitNativeAction(device, "confirmComparisonDecision", "Confirm 0", enabled = false)
+                        assertEquals(before + locked, dao.allPending().toSet())
+                    } finally {
+                        dao.removePendingChunk(listOf(locked.photoUri))
+                    }
+                    assertEquals(before, dao.allPending().toSet())
+                    assertAuditCheckbox("comparison-restored", tag, label, false)
+                }
                 tap("comparisonSelectEligible", "Select eligible")
                 requireNotNull(device.wait(Until.findObject(By.res("comparisonSelectedCount").text("3 selected")), 15_000))
                 awaitNativeAction(device, "confirmComparisonDecision", "Confirm 3", enabled = true)
                 if (auditCheckboxProbe()) {
                     val photo = burst.photos.first()
                     findVisibleListNode(device, "comparisonDecisionList", By.textContains(photo.name), "Comparison photo label")
-                    observeAuditCheckbox("comparison", null, photo.name, true)
+                    val tag = "comparisonDecision:${photo.uri}"
+                    val label = "Select ${photo.name} · ${photo.path} · ${photo.volume}"
+                    assertAuditCheckbox("comparison", tag, label, true, perform = true)
+                    requireNotNull(device.wait(Until.findObject(By.res("comparisonSelectedCount").text("2 selected")), 15_000))
+                    assertAuditCheckbox("comparison", tag, label, false, perform = true)
+                    requireNotNull(device.wait(Until.findObject(By.res("comparisonSelectedCount").text("3 selected")), 15_000))
+                    assertAuditCheckbox("comparison", tag, label, true)
+                    android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_CHECKBOX_VERIFIED context=comparison toggles=2 disabled=true")
                 }
                 capture("comparison-group-actions")
                 tap("comparisonSelectEligible", "Deselect all")
@@ -822,11 +855,13 @@ class SimilarityDeviceTest {
                     assertEquals(retainedGeneration, scan.attemptGeneration)
                 }
                 awaitNativeAction(device, "similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (2)", enabled = true)
-                val firstCover = duplicatePair.exactSets.first().minByOrNull { it.uri.toString() }!!
+                val exactCopies = if (auditCheckboxProbe()) duplicatePair.exactSets.single { copies ->
+                    copies.map { it.name }.distinct().size == 1
+                } else duplicatePair.exactSets.first()
+                val firstCover = exactCopies.minByOrNull { it.uri.toString() }!!
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "One exact file cover")
                 capture("similarity-duplicate-files")
                 val detailTag = "duplicateFileDetails:${firstCover.uri}"
-                val exactCopies = duplicatePair.exactSets.first()
                 val pendingBeforeDisclosure = dao.allPending().toSet()
                 val keptBeforeDisclosure = exactCopies.associate { it.uri to dao.keptFor(it.uri.toString()) }
                 assertTrue(exactCopies.all { photo ->
@@ -868,9 +903,18 @@ class SimilarityDeviceTest {
                     if (index == 3) {
                         awaitNativeAction(device, "applyDuplicateFolders", "Save decisions", enabled = false)
                         val acknowledge = requireNotNull(device.wait(Until.findObject(By.res("acknowledgeDuplicateNeither")), 15_000))
-                        if (auditCheckboxProbe()) observeAuditCheckbox("last-copy", "acknowledgeDuplicateNeither",
-                            "No copy will be kept in either folder.", false)
-                        acknowledge.click()
+                        if (auditCheckboxProbe()) {
+                            val tag = "acknowledgeDuplicateNeither"
+                            val label = "No copy will be kept in either folder. I understand the last copy may be lost."
+                            assertAuditCheckbox("last-copy", tag, label, false, perform = true)
+                            awaitNativeAction(device, "applyDuplicateFolders", "Save decisions", enabled = true)
+                            assertAuditCheckbox("last-copy", tag, label, true, perform = true)
+                            awaitNativeAction(device, "applyDuplicateFolders", "Save decisions", enabled = false)
+                            assertAuditCheckbox("last-copy", tag, label, false, perform = true)
+                            assertAuditCheckbox("last-copy", tag, label, true)
+                            capture("audit-last-copy-labelled")
+                            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_CHECKBOX_VERIFIED context=last-copy toggles=3")
+                        } else acknowledge.click()
                     }
                     if (index == 0) capture("similarity-duplicate-choice")
                     tap("applyDuplicateFolders", "Save decisions")
@@ -897,9 +941,37 @@ class SimilarityDeviceTest {
                 tap("duplicateFolderPriority", "Folder priority")
                 val priorityTag = "duplicatePriority:${duplicatePair.second.volume}:${duplicatePair.second.path}"
                 findVisibleListNode(device, "exactPlanList", By.res(priorityTag), "Rank second folder")
-                if (auditCheckboxProbe()) observeAuditCheckbox("folder-priority", priorityTag,
-                    duplicatePair.second.path.trimEnd('/').substringAfterLast('/') + " · 2 copies", false)
-                findVisibleListNode(device, "exactPlanList", By.res(priorityTag), "Rank second folder").click()
+                if (auditCheckboxProbe()) {
+                    val album = duplicatePair.second
+                    val label = "Include ${album.path.trimEnd('/').substringAfterLast('/')} · 2 copies in folder priority · ${album.path} · ${album.volume}"
+                    assertAuditCheckbox("folder-priority", priorityTag, label, false, perform = true)
+                    assertAuditCheckbox("folder-priority", priorityTag, label, true)
+                    // The row's disclosure remains an independent TextButton.
+                    val compact = album.path.trimEnd('/').substringAfterLast('/') + " · 2 copies"
+                    val disclosure = By.textStartsWith("1. " + compact)
+                    findVisibleListNode(device, "exactPlanList", disclosure, "Ranked folder details").click()
+                    findVisibleListNode(device, "exactPlanList", By.text("${album.path} · ${album.volume}"), "Expanded exact folder identity")
+                    assertAuditCheckbox("folder-priority-disclosure", priorityTag, label, true)
+                    findVisibleListNode(device, "exactPlanList", disclosure, "Collapse ranked folder details").click()
+                    val other = duplicatePair.first
+                    val otherTag = "duplicatePriority:${other.volume}:${other.path}"
+                    val otherCompact = other.path.trimEnd('/').substringAfterLast('/') + " · 2 copies"
+                    val otherLabel = "Include $otherCompact in folder priority · ${other.path} · ${other.volume}"
+                    findVisibleListNode(device, "exactPlanList", By.res(otherTag), "Rank first folder temporarily")
+                    assertAuditCheckbox("folder-priority-other", otherTag, otherLabel, false, perform = true)
+                    assertAuditCheckbox("folder-priority-other", otherTag, otherLabel, true)
+                    findVisibleListNode(device, "exactPlanList", By.textStartsWith("2. " + otherCompact), "Second priority")
+                    findVisibleListNode(device, "exactPlanList", By.desc("Raise folder priority").enabled(true), "Raise second priority").click()
+                    findVisibleListNode(device, "exactPlanList", By.textStartsWith("1. " + otherCompact), "Raised first priority")
+                    findVisibleListNode(device, "exactPlanList", By.desc("Lower folder priority").enabled(true), "Restore second priority").click()
+                    findVisibleListNode(device, "exactPlanList", By.textStartsWith("2. " + otherCompact), "Restored second priority")
+                    assertAuditCheckbox("folder-priority-other", otherTag, otherLabel, true, perform = true)
+                    assertAuditCheckbox("folder-priority-other", otherTag, otherLabel, false)
+                    assertAuditCheckbox("folder-priority", priorityTag, label, true)
+                    assertEquals(beforePriority, dao.allPending().toSet())
+                    capture("audit-folder-priority-labelled")
+                    android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_CHECKBOX_VERIFIED context=folder-priority toggles=3 disclosure=true ranking=true")
+                } else findVisibleListNode(device, "exactPlanList", By.res(priorityTag), "Rank second folder").click()
                 fun exactImpact(expected: String) {
                     assertNotNull(device.wait(Until.findObject(By.res("exactPlanImpact").text(expected)), 15_000))
                     assertNotNull(device.wait(Until.findObject(
@@ -925,17 +997,28 @@ class SimilarityDeviceTest {
                 assertEquals(beforePriority, dao.allPending().toSet())
                 node("Close").click()
                 tap("duplicateByFile", "By file")
-                val set = duplicatePair.exactSets.first()
+                val set = exactCopies
+                if (auditCheckboxProbe()) {
+                    assertEquals(1, set.map { it.name }.distinct().size)
+                    assertEquals(set.size, set.map { it.volume to it.path }.distinct().size)
+                }
                 findVisibleListNode(device, "duplicateFileList", By.res("manageDuplicateFile:${firstCover.uri}"), "Choose one exact content")
                 tap("manageDuplicateFile:${firstCover.uri}", "Choose")
                 for ((index, photo) in set.withIndex()) {
                     val tag = "keepExactCopy:${photo.uri}"
                     findVisibleListNode(device, "exactPlanList", By.res(tag), "Individual physical copy")
-                    if (index == 0 && auditCheckboxProbe()) observeAuditCheckbox("keep-copy", tag, photo.name, true)
-                    findVisibleListNode(device, "exactPlanList", By.res(tag), "Individual physical copy").click()
+                    if (auditCheckboxProbe()) {
+                        val label = "Keep ${photo.name} · ${photo.path} · ${photo.volume}"
+                        assertAuditCheckbox("keep-copy", tag, label, true, perform = true)
+                        assertAuditCheckbox("keep-copy", tag, label, false)
+                    } else findVisibleListNode(device, "exactPlanList", By.res(tag), "Individual physical copy").click()
                 }
                 findVisibleListNode(device, "exactPlanList", By.text("Keep at least one copy."), "Last-copy warning")
                 awaitNativeAction(device, "applyExactDuplicatePlan", "Save decisions", enabled = false)
+                if (auditCheckboxProbe()) {
+                    capture("audit-keep-copy-labelled")
+                    android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_CHECKBOX_VERIFIED context=keep-copy toggles=${set.size} same_name=true")
+                }
                 val keepTag = "keepDuplicateAlbum:${duplicatePair.first.volume}:${duplicatePair.first.path}"
                 findVisibleListNode(device, "exactPlanList", By.res(keepTag), "Keep this file's first folder").click()
                 exactImpact("1 file · 1 Keep · 1 Queue trash")
@@ -3945,56 +4028,55 @@ class SimilarityDeviceTest {
     private fun auditBurstProbe() =
         InstrumentationRegistry.getArguments().getString("spc_audit_burst") == "true"
 
-    /** Native node observation, not TalkBack speech. The four call sites are
-     * existing real UI journeys with independent exact Room/bytes assertions.
-     * Report missing/ambiguous native evidence, never turn it into a PASS. */
-    private fun observeAuditCheckbox(context: String, tag: String?, label: String, checked: Boolean) {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.packageName
-        data class Node(val tag: String?, val role: String?, val bounds: Rect,
-            val checkable: Boolean, val clickable: Boolean, val enabled: Boolean, val checked: Boolean,
-            val ownLabel: Boolean, val relatedLabel: Boolean, val stateLabel: Boolean)
-        fun hasLabel(node: AccessibilityNodeInfo): Boolean =
-            listOf(node.text, node.contentDescription).any { it?.toString()?.contains(label) == true }
-        val nodes = mutableListOf<Node>()
-        var rootPresent = false
-        var capped = false
-        fun visit(node: AccessibilityNodeInfo) {
-            if (nodes.size >= 300) { capped = true; return }
-            if (node.isVisibleToUser) {
+    /** Poll fresh native trees for exact checkbox name/state, not speech.
+     * Perform at most one accessibility click, never retry a toggle. */
+    private fun assertAuditCheckbox(context: String, tag: String, label: String, checked: Boolean,
+        perform: Boolean = false, enabled: Boolean = true) {
+        require(!perform || enabled)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.uiAutomation
+        val app = instrumentation.targetContext.packageName
+        val deadline = SystemClock.uptimeMillis() + 15_000L
+        var diagnostic = "No matching native node"
+        do {
+            var visited = 0
+            var capped = false
+            var matching = 0
+            var candidate: AccessibilityNodeInfo? = null
+            fun visit(node: AccessibilityNodeInfo) {
+                if (++visited > 300) { capped = true; return }
+                if (node.isVisibleToUser && node.viewIdResourceName == tag) {
+                    matching++
+                    if (candidate == null) candidate = AccessibilityNodeInfo.obtain(node)
+                }
+                for (i in 0 until node.childCount) {
+                    if (capped) break
+                    val child = node.getChild(i) ?: continue
+                    try { visit(child) } finally { child.recycle() }
+                }
+            }
+            val root = freshNativeRoot(automation)
+            if (root != null) try {
+                if (root.packageName?.toString() == app) visit(root)
+            } finally { root.recycle() }
+            val node = candidate
+            if (node != null) try {
+                val clicks = node.actionList.count { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+                val named = node.contentDescription?.toString() == label
+                val role = node.className?.toString() == "android.widget.CheckBox"
                 val bounds = Rect().also { node.getBoundsInScreen(it) }
-                val linked = if (node.isCheckable) runCatching { node.labeledBy }.getOrNull() else null
-                val related = try { linked?.let(::hasLabel) == true } finally { linked?.recycle() }
-                nodes += Node(node.viewIdResourceName, node.className?.toString(), bounds,
-                    node.isCheckable, node.isClickable || node.actionList.any {
-                        it.id == AccessibilityNodeInfo.ACTION_CLICK
-                    }, node.isEnabled, node.isChecked, hasLabel(node), related,
-                    node.stateDescription?.isNotEmpty() == true)
-            }
-            for (i in 0 until node.childCount) {
-                if (capped) break
-                val child = node.getChild(i) ?: continue
-                try { visit(child) } finally { child.recycle() }
-            }
-        }
-        val root = freshNativeRoot(automation)
-        if (root != null) try {
-            rootPresent = root.packageName?.toString() == app
-            if (rootPresent) visit(root)
-        } finally { root.recycle() }
-        val labels = nodes.filter { it.ownLabel && !it.bounds.isEmpty }
-        val candidates = nodes.filter { n ->
-            n.checkable && n.role == "android.widget.CheckBox" &&
-                if (tag != null) n.tag == tag else
-                    n.ownLabel || n.relatedLabel || labels.any {
-                        it.bounds.centerY() in n.bounds.top..n.bounds.bottom
-                    }
-        }
-        val match = candidates.singleOrNull()
-        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_CHECKBOX_OBSERVED context=$context root=$rootPresent " +
-            "capped=$capped labels=${labels.size} matches=${candidates.size} " +
-            "own=${match?.ownLabel} linked=${match?.relatedLabel} clickable=${match?.clickable} " +
-            "enabled=${match?.enabled} checked=${match?.checked} expected=$checked state=${match?.stateLabel}")
+                diagnostic = "matches=$matching capped=$capped named=$named role=$role checkable=${node.isCheckable} " +
+                    "enabled=${node.isEnabled} checked=${node.isChecked} expected=$checked clicks=$clicks bounds=$bounds"
+                if (!capped && matching == 1 && named && role && node.isCheckable && node.isEnabled == enabled &&
+                    node.isChecked == checked && (if (enabled) clicks == 1 else clicks <= 1) && !bounds.isEmpty) {
+                    if (perform) assertTrue("Single accessibility toggle: $context",
+                        node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    return
+                }
+            } finally { node.recycle() }
+            SystemClock.sleep(100)
+        } while (SystemClock.uptimeMillis() < deadline)
+        throw AssertionError("G-UX-04 $context: $diagnostic")
     }
 
     private fun awaitComparisonAction(

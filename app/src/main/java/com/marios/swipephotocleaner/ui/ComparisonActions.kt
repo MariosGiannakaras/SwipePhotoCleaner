@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
@@ -160,7 +161,10 @@ internal fun ComparisonActionDialog(
                     val uri = photo.uri.toString()
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = uri in selected, enabled = !busy && uri in eligibleUris,
-                            onCheckedChange = { value -> selected = if (value) selected + uri else selected - uri })
+                            onCheckedChange = { value -> selected = if (value) selected + uri else selected - uri },
+                            modifier = Modifier.testTag("comparisonDecision:$uri").semantics {
+                                contentDescription = "Select ${photo.name} · ${photo.path} · ${photo.volume}"
+                            })
                         GalleryImage(photo.uri, Modifier.size(44.dp), 128, ContentScale.Crop, photo)
                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
                             Text(photo.name, maxLines = 1, overflow = TextOverflow.Ellipsis)

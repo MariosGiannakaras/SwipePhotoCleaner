@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-31 — approved G-UX-04 checkbox semantics
+
+Keep all existing checkbox visuals, touch targets, enabled and checked state, adjacent text, distinct folder disclosure/ranking controls and explicit last-copy acknowledgement. Add an accessible name to each existing actionable node: Compare selection, last-copy warning, folder priority and keep-copy. Distinguish files/folders by existing name/path/volume without exposing anything beyond the app's local UI. No visible copy/layout change; no mockup required. Native and actual visual verification remain required.
+
 ## 2026-12-30 — approved G-UX-03 pair-editor switch accessibility
 
 Make the existing labelled source switch Row the only action (`Role.Switch`, 48dp minimum). Merge its visible label and checked/disabled semantics; the Material Switch remains visual only, preserving placement, typography, exclusions, source eligibility, both-swipes text and saving guard. No new control or visual redesign. Owner explicitly approved after the AX native finding; implementation awaits changed-source native and visual verification. See AX2 and AY in the [independent standards audit](whole-app-standards-review-2026-12-29.md).

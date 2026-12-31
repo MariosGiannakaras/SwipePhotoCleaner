@@ -293,7 +293,9 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                                 Checkbox(index >= 0, enabled = !busy, onCheckedChange = { checked ->
                                     priority = if (checked) priority + album else priority - album
                                     failed = false
-                                }, modifier = Modifier.testTag("duplicatePriority:${album.volume}:${album.path}"))
+                                }, modifier = Modifier.testTag("duplicatePriority:${album.volume}:${album.path}").semantics {
+                                    contentDescription = "Include ${duplicateAlbumLabel(album, priorityAlbumCounts.getValue(album))} in folder priority · ${album.path} · ${album.volume}"
+                                })
                                 Column(Modifier.weight(1f)) {
                                     DuplicateAlbumDetails(album, priorityAlbumCounts.getValue(album),
                                         if (index >= 0) "${index + 1}. " else "")
@@ -350,7 +352,9 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                                     Checkbox(kept, enabled = !busy, onCheckedChange = { checked ->
                                         keepUris = if (checked) keepUris + uri else keepUris - uri
                                         failed = false
-                                    }, modifier = Modifier.testTag("keepExactCopy:$uri"))
+                                    }, modifier = Modifier.testTag("keepExactCopy:$uri").semantics {
+                                        contentDescription = "Keep ${photo.name} · ${photo.path} · ${photo.volume}"
+                                    })
                                     Column(Modifier.weight(1f)) {
                                         Text(photo.name, style = MaterialTheme.typography.bodySmall)
                                         Text(actions.status(photo), style = MaterialTheme.typography.labelSmall,

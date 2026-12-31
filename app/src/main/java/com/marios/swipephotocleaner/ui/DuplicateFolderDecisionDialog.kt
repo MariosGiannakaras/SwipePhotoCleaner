@@ -109,9 +109,12 @@ internal fun DuplicateFolderDecisionDialog(pair: DuplicateFolderPair, actions: C
                     }
                 }
                 if (neither) Row(verticalAlignment = Alignment.CenterVertically) {
+                    val warning = "No copy will be kept in either folder. I understand the last copy may be lost."
                     Checkbox(acknowledgeNeither, onCheckedChange = { acknowledgeNeither = it }, enabled = !busy,
-                        modifier = Modifier.testTag("acknowledgeDuplicateNeither"))
-                    Text("No copy will be kept in either folder. I understand the last copy may be lost.",
+                        modifier = Modifier.testTag("acknowledgeDuplicateNeither").semantics {
+                            contentDescription = warning
+                        })
+                    Text(warning,
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 if (choice != null && trashCount > 0)
