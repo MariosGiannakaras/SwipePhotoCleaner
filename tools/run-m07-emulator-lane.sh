@@ -82,6 +82,9 @@ elif [[ "$lane" == viewport ]]; then
         app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/spc-viewport-captures" \
         --profile "${SPC_VIEWPORT_PROFILE:?Missing required viewport profile}"
     printf '%s\n' 'viewport:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    # Arm only after all native matrix evidence is complete. The pinned
+    # action still performs normal adb emu kill; no test is interrupted.
+    python3 tools/viewport-teardown-watchdog.py
 else
     printf '%s\n' 'prepare:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
     # No app or media was installed on the fresh full-resolution recovery runner.

@@ -7357,7 +7357,10 @@ class MediaStoreDeviceTest {
                         android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_PREDICTIVE_BACK_OBSERVED " +
                             "mode=$safeMode left_inset=$leftInset gesture=NOT_RUN")
                     }
-                    assertTrue(device.pressBack())
+                    // pressBack() also waits for a WINDOW_CONTENT_CHANGED event.
+                    // Send the system key once and separately require its actual
+                    // destination, not an incidental accessibility event.
+                    assertTrue("Android refused Back key input", device.pressKeyCode(android.view.KeyEvent.KEYCODE_BACK))
                     requireNotNull(findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Original destination after system Back"))
                     entries.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
                     android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_REVIEW_ROTATION_PASS " +

@@ -222,6 +222,7 @@ jobs:
             "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-compact-visual-evidence.py
             "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-photo-viewport.py
             "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-capture-photo-viewport.py
+            "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-viewport-teardown.py
             "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-emulator-display.py
             "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-launch-motion.py
             "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-swipe-motion.py
@@ -316,6 +317,10 @@ jobs:
           set -euo pipefail
           printf '%s\n' 'boot:START' 'boot:PASS' 'viewport:START' 'viewport:PASS' > "$RUNNER_TEMP/spc-expected-viewport-stages.txt"
           diff -u "$RUNNER_TEMP/spc-expected-viewport-stages.txt" "$RUNNER_TEMP/spc-emulator-stages.txt"
+          # Diagnostic only: a normal action exit remains authoritative.
+          if [[ -f "$RUNNER_TEMP/spc-viewport-teardown.txt" ]]; then
+            cat "$RUNNER_TEMP/spc-viewport-teardown.txt"
+          fi
       - name: Summarize AndroidJUnit results and synthetic provider metrics
         id: android_summary
         if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane != 'recovery' && matrix.lane != 'viewport'
