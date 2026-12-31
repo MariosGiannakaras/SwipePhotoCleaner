@@ -41,7 +41,7 @@ jobs:
       matrix:
         # A single exact-source workflow, with separate disposable emulators.
         # Source-only validation retains a single job.
-        include: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('[{"lane":"connected","viewport_profile":"none"},{"lane":"connected-extra","viewport_profile":"none"},{"lane":"recovery","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"},{"lane":"viewport","viewport_profile":"standard"},{"lane":"viewport","viewport_profile":"large-text"}]') || github.ref == 'refs/heads/ci-review-launch-correction' && fromJSON('[{"lane":"connected-extra","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"}]') || github.ref == 'refs/heads/ci-audit-residual' && fromJSON('[{"lane":"audit-accessibility","viewport_profile":"none"}]') || fromJSON('[{"lane":"connected","viewport_profile":"none"}]') }}
+        include: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('[{"lane":"connected","viewport_profile":"none"},{"lane":"connected-extra","viewport_profile":"none"},{"lane":"recovery","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"},{"lane":"viewport","viewport_profile":"standard"},{"lane":"viewport","viewport_profile":"large-text"}]') || github.ref == 'refs/heads/ci-review-launch-correction' && fromJSON('[{"lane":"connected-extra","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"}]') || github.ref == 'refs/heads/ci-audit-residual' && fromJSON('[{"lane":"connected","viewport_profile":"none"},{"lane":"audit-accessibility","viewport_profile":"none"}]') || fromJSON('[{"lane":"connected","viewport_profile":"none"}]') }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -58,7 +58,7 @@ jobs:
           # #283 recovery also restored cache and failed at the same pinned
           # BOM before provisioning. Isolate that lane too; cause unproven.
           # Keep repositories, versions, dependency checks and retry policy.
-          cache-disabled: ${{ (matrix.lane == 'connected' || matrix.lane == 'recovery') && github.ref == 'refs/heads/ci-emulator' }}
+          cache-disabled: ${{ (matrix.lane == 'connected' || matrix.lane == 'recovery') && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-audit-residual') }}
           cache-read-only: ${{ matrix.lane != 'connected' }}
       - name: Validate Android SDK installer (host-only)
         if: matrix.lane == 'connected' || (github.ref == 'refs/heads/ci-review-launch-correction' && matrix.lane == 'connected-extra')
@@ -204,7 +204,7 @@ jobs:
       - name: Provision physical-display video decoder
         # Only the common synthetic video/launch host-test owner and the
         # dedicated real motion lane consume the decoder.
-        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && (matrix.lane == 'connected' || matrix.lane == 'motion' || (github.ref == 'refs/heads/ci-review-launch-correction' && matrix.lane == 'connected-extra'))
+        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && (matrix.lane == 'connected' || matrix.lane == 'motion' || (github.ref == 'refs/heads/ci-review-launch-correction' && matrix.lane == 'connected-extra'))
         shell: bash
         run: |
           set -euo pipefail
@@ -254,13 +254,13 @@ jobs:
           fi
           gradle "${tasks[@]}" --no-daemon --max-workers=2 --stacktrace
       - name: Verify compiled release upgrade fixture ABI (no release APK)
-        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'connected'
+        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane == 'connected'
         run: python3 tools/check-release-upgrade-abi.py
       - name: Verify actual ephemeral debug APK manifest
         if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || github.ref == 'refs/heads/ci-audit-residual') && (matrix.lane == 'connected' || github.ref == 'refs/heads/ci-audit-residual')
         run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 27 --version 0.1.26 --debug
       - name: Pin previously distributed APK for disposable viewport comparison
-        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'viewport'
+        if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane == 'viewport'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -318,7 +318,7 @@ jobs:
           script: |
             bash tools/run-m07-emulator-lane.sh "$SPC_EMULATOR_LANE"
       - name: Require independent matched viewport stage
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'viewport'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane == 'viewport'
         shell: bash
         run: |
           set -euo pipefail
@@ -330,48 +330,48 @@ jobs:
           fi
       - name: Summarize AndroidJUnit results and synthetic provider metrics
         id: android_summary
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane != 'recovery' && matrix.lane != 'viewport'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane != 'recovery' && matrix.lane != 'viewport'
         shell: bash
         run: python3 tools/summarize-ci-evidence.py android --lane connected --expected-tests ${{ matrix.lane == 'connected' && 42 || matrix.lane == 'connected-extra' && 31 || 1 }} --shard '${{ matrix.lane }}' --sources app/src/androidTest/java --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
       - name: 'Android evidence ${{ steps.android_summary.outputs.counts }}'
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane != 'recovery' && matrix.lane != 'viewport'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane != 'recovery' && matrix.lane != 'viewport'
         run: 'true'
       - name: 'Android test inventory ${{ steps.android_summary.outputs.inventory }} integrity=${{ steps.android_summary.outputs.report_integrity }}'
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane != 'recovery' && matrix.lane != 'viewport'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane != 'recovery' && matrix.lane != 'viewport'
         run: 'true'
       - name: 'Android failure 1 ${{ steps.android_summary.outputs.failure_1 }}'
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane != 'recovery' && matrix.lane != 'viewport' && steps.android_summary.outputs.failure_1 != 'NONE'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane != 'recovery' && matrix.lane != 'viewport' && steps.android_summary.outputs.failure_1 != 'NONE'
         run: 'true'
       - name: 'Android failure 2 ${{ steps.android_summary.outputs.failure_2 }} additional=${{ steps.android_summary.outputs.additional_failures }}'
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane != 'recovery' && matrix.lane != 'viewport' && steps.android_summary.outputs.failure_2 != 'NONE'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane != 'recovery' && matrix.lane != 'viewport' && steps.android_summary.outputs.failure_2 != 'NONE'
         run: 'true'
       - name: 'Native stage evidence ${{ steps.android_summary.outputs.stages }}'
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane != 'recovery' && matrix.lane != 'viewport'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane != 'recovery' && matrix.lane != 'viewport'
         run: 'true'
       - name: 'Audit regressions ${{ steps.android_summary.outputs.cases }}'
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane != 'recovery' && matrix.lane != 'viewport'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane != 'recovery' && matrix.lane != 'viewport'
         run: 'true'
       - name: 'A05 provider decode ${{ steps.android_summary.outputs.perf_decode }}'
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'connected'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane == 'connected'
         run: 'true'
       - name: 'A05 provider move ${{ steps.android_summary.outputs.perf_move }}'
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'connected'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane == 'connected'
         run: 'true'
       - name: Summarize independent native recovery and permission stages
         id: native_summary
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'recovery'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane == 'recovery'
         shell: bash
         run: python3 tools/summarize-ci-evidence.py native --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
       - name: 'Recovery stage evidence ${{ steps.native_summary.outputs.stages }}'
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'recovery'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane == 'recovery'
         run: 'true'
       - name: Summarize independent real cold launch
         id: motion_launch_summary
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'motion'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane == 'motion'
         shell: bash
         run: python3 tools/summarize-ci-evidence.py native --stage-profile motion-launch --stages "$RUNNER_TEMP/spc-motion-launch-stages.txt"
       - name: 'Motion launch evidence ${{ steps.motion_launch_summary.outputs.stages }}'
-        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'motion'
+        if: always() && (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction' || (github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')) && matrix.lane == 'motion'
         run: 'true'
       # Native tests must not be prevented by an unrelated JVM-only download.
       # Independent JVM steps still fail the job on any failure, including 429 exhaustion.

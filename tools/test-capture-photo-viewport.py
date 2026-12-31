@@ -33,8 +33,14 @@ class DriverTest(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/screenshots.yml').read_text()
         matrix = next(line for line in workflow.splitlines() if 'include:' in line and 'fromJSON(' in line)
         arrays = [json.loads(value) for value in re.findall(r"fromJSON\('([^']+)'\)", matrix)]
-        self.assertEqual(len(arrays), 3)
-        integrated, targeted, source = arrays
+        self.assertEqual(len(arrays), 4)
+        integrated, targeted, residual, source = arrays
+        self.assertEqual(residual, [
+            {'lane': 'connected', 'viewport_profile': 'none'},
+            {'lane': 'audit-accessibility', 'viewport_profile': 'none'},
+        ])
+        self.assertIn("github.ref == 'refs/heads/ci-audit-residual' && fromJSON(", matrix)
+        self.assertIn("(github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')", workflow)
         self.assertEqual([row['viewport_profile'] for row in integrated if row['lane'] == 'viewport'],
                          list(d.PROFILES))
         self.assertEqual([row['lane'] for row in integrated if row['lane'] != 'viewport'],

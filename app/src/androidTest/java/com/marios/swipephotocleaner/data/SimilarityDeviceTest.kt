@@ -565,6 +565,9 @@ class SimilarityDeviceTest {
         val source = burst.photos.first()
         val sourceKeys = photos.map { SortScope.folderKey(it.volume, it.path) }.toSet()
         val pairs = mutableListOf<FolderPair>()
+        fun auditStage(stage: String) {
+            if (auditCheckboxProbe()) android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_CHECKBOX_STAGE $stage")
+        }
         fun node(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 30_000)) {
             "Missing actual grouped UI: $label; " + nativeWindowEvidence("similarity", "duplicate", "sort")
         }
@@ -917,8 +920,10 @@ class SimilarityDeviceTest {
                         } else acknowledge.click()
                     }
                     if (index == 0) capture("similarity-duplicate-choice")
+                    auditStage("pair-$index-save-start")
                     tap("applyDuplicateFolders", "Save decisions")
                     node("Duplicate decisions saved")
+                    auditStage("pair-$index-save-return")
                     val expected = duplicatePair.decisions(option.first.first, option.first.second)
                     val expectedTrash = expected.filterValues { it == "trash" }.keys.map { p -> p.uri.toString() }.toSet()
                     val expectedKeep = expected.filterValues { it == "keep" }.keys.map { p -> p.uri.toString() }.toSet()
@@ -932,27 +937,35 @@ class SimilarityDeviceTest {
                     originals.forEach { (uri, bytes) ->
                         assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { stream -> stream.readBytes() })
                     }
+                    auditStage("pair-$index-close-start")
                     node("Close").click()
+                    auditStage("pair-$index-close-return")
                 }
                 // Priority must operate once across complete sets, replacing
                 // only the inspected existing local states. Keep neither was
                 // the previous explicit pair policy; Undo restores it exactly.
                 val beforePriority = dao.allPending().toSet()
+                auditStage("priority-open-start")
                 tap("duplicateFolderPriority", "Folder priority")
+                auditStage("priority-open-return")
                 val priorityTag = "duplicatePriority:${duplicatePair.second.volume}:${duplicatePair.second.path}"
                 findVisibleListNode(device, "exactPlanList", By.res(priorityTag), "Rank second folder")
                 if (auditCheckboxProbe()) {
                     val album = duplicatePair.second
                     val label = "Include ${album.path.trimEnd('/').substringAfterLast('/')} · 2 copies in folder priority · ${album.path} · ${album.volume}"
+                    auditStage("priority-first-toggle-start")
                     assertAuditCheckbox("folder-priority", priorityTag, label, false, perform = true)
                     assertAuditCheckbox("folder-priority", priorityTag, label, true)
+                    auditStage("priority-first-toggle-return")
                     // The row's disclosure remains an independent TextButton.
                     val compact = album.path.trimEnd('/').substringAfterLast('/') + " · 2 copies"
                     val disclosure = By.textStartsWith("1. " + compact)
+                    auditStage("priority-details-start")
                     findVisibleListNode(device, "exactPlanList", disclosure, "Ranked folder details").click()
                     findVisibleListNode(device, "exactPlanList", By.text("${album.path} · ${album.volume}"), "Expanded exact folder identity")
                     assertAuditCheckbox("folder-priority-disclosure", priorityTag, label, true)
                     findVisibleListNode(device, "exactPlanList", disclosure, "Collapse ranked folder details").click()
+                    auditStage("priority-details-return")
                     val other = duplicatePair.first
                     val otherTag = "duplicatePriority:${other.volume}:${other.path}"
                     val otherCompact = other.path.trimEnd('/').substringAfterLast('/') + " · 2 copies"
@@ -961,8 +974,10 @@ class SimilarityDeviceTest {
                     assertAuditCheckbox("folder-priority-other", otherTag, otherLabel, false, perform = true)
                     assertAuditCheckbox("folder-priority-other", otherTag, otherLabel, true)
                     findVisibleListNode(device, "exactPlanList", By.textStartsWith("2. " + otherCompact), "Second priority")
+                    auditStage("priority-raise-start")
                     findVisibleListNode(device, "exactPlanList", By.desc("Raise folder priority").enabled(true), "Raise second priority").click()
                     findVisibleListNode(device, "exactPlanList", By.textStartsWith("1. " + otherCompact), "Raised first priority")
+                    auditStage("priority-lower-start")
                     findVisibleListNode(device, "exactPlanList", By.desc("Lower folder priority").enabled(true), "Restore second priority").click()
                     findVisibleListNode(device, "exactPlanList", By.textStartsWith("2. " + otherCompact), "Restored second priority")
                     assertAuditCheckbox("folder-priority-other", otherTag, otherLabel, true, perform = true)
@@ -996,6 +1011,7 @@ class SimilarityDeviceTest {
                     priorityMembers.associate { it.id to it.identity }, emptySet()))
                 assertEquals(beforePriority, dao.allPending().toSet())
                 node("Close").click()
+                auditStage("keep-copy-open-start")
                 tap("duplicateByFile", "By file")
                 val set = exactCopies
                 if (auditCheckboxProbe()) {
