@@ -4132,8 +4132,12 @@ class SimilarityDeviceTest {
         requireNotNull(device.wait(Until.findObject(By.text("1 album")), 15_000))
     }
 
+    private fun auditCompareLandscape() =
+        InstrumentationRegistry.getArguments().getString("spc_audit_compare_landscape") == "true"
+
     private fun auditCompare2x() =
-        InstrumentationRegistry.getArguments().getString("spc_audit_compare_2x") == "true"
+        InstrumentationRegistry.getArguments().getString("spc_audit_compare_2x") == "true" ||
+            auditCompareLandscape()
 
     /** Isolate large-font modal journey from the large grouped-workflow
      * coroutine; fixture setup and cleanup remain owned by its caller. */
@@ -4210,6 +4214,122 @@ class SimilarityDeviceTest {
             nativeWindowEvidence("similarityResultsList", "comparisonGroupActions", "similarityGroup"))
     }
 
+    /** Real post-scan configuration change, not a nested artificial Box.
+     * Observe keyboard input focus separately from screen-reader focus. */
+    private fun verifyCompareLandscape(
+        scenario: ActivityScenario<MainActivity>, device: UiDevice, groupTag: String,
+        retained: ComparisonAnalysisResult?, generation: Long, capture: (String) -> Unit
+    ) {
+        var oldOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        scenario.onActivity { oldOrientation = it.requestedOrientation }
+        fun awaitOrientation(orientation: Int, landscape: Boolean) {
+            val deadline = SystemClock.uptimeMillis() + 15_000L
+            var actual = 0
+            do {
+                scenario.onActivity { activity -> actual = activity.resources.configuration.orientation }
+                if (actual == orientation && (device.displayWidth > device.displayHeight) == landscape) break
+                SystemClock.sleep(150)
+            } while (SystemClock.uptimeMillis() < deadline)
+            assertEquals(orientation, actual)
+            assertEquals(landscape, device.displayWidth > device.displayHeight)
+        }
+        fun safeBounds(): Rect {
+            var safe: Rect? = null
+            scenario.onActivity { activity ->
+                val view = activity.window.decorView
+                val insets = requireNotNull(view.rootWindowInsets).getInsets(
+                    android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                val xy = IntArray(2)
+                view.getLocationOnScreen(xy)
+                val navId = activity.resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
+                val nav = if (navId == 0) -1 else activity.resources.getInteger(navId)
+                safe = Rect(xy[0]+insets.left, xy[1]+insets.top,
+                    xy[0]+view.width-insets.right, xy[1]+view.height-insets.bottom)
+                assertEquals(2f, activity.resources.configuration.fontScale, .01f)
+                android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPARE_LANDSCAPE_WINDOW display=${device.displayWidth}x${device.displayHeight} safe=$safe nav_mode=$nav")
+            }
+            return requireNotNull(safe)
+        }
+        fun retainedResult() {
+            scenario.onActivity { activity ->
+                val scan = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined
+                assertSame(retained, scan.result)
+                assertEquals(generation, scan.attemptGeneration)
+            }
+        }
+        fun action(tag: String, label: String, enabled: Boolean = true, click: Boolean = false) {
+            val point = awaitNativeAction(device, tag, label, enabled = enabled,
+                stableForMs = 300L, minTargetDp = 48)
+            val bounds = requireNotNull(freshNativeNodes(setOf(tag))[tag]) { "Missing exact action $tag" }.bounds
+            val safe = safeBounds()
+            assertTrue("Action outside safe area: $tag $bounds vs $safe", !bounds.isEmpty && safe.contains(bounds))
+            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPARE_LANDSCAPE_ACTION tag=$tag enabled=$enabled bounds=$bounds safe=$safe")
+            if (click) assertTrue(device.click(point.first, point.second))
+        }
+        fun focusSample(stage: String): String? {
+            val root = freshNativeRoot(InstrumentationRegistry.getInstrumentation().uiAutomation)
+                ?: return null
+            try {
+                val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return null
+                try {
+                    val bounds = Rect().also { focused.getBoundsInScreen(it) }
+                    val tag = focused.viewIdResourceName.orEmpty()
+                    val actionable = (focused.isClickable || focused.isCheckable) && focused.isEnabled
+                    val visible = focused.isVisibleToUser && !bounds.isEmpty && safeBounds().contains(bounds)
+                    android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPARE_LANDSCAPE_FOCUS stage=$stage tag=$tag role=${focused.className} " +
+                        "actionable=$actionable visible=$visible bounds=$bounds")
+                    return tag.takeIf { it.isNotBlank() && actionable && visible }
+                } finally { focused.recycle() }
+            } finally { root.recycle() }
+        }
+        try {
+            scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            awaitOrientation(android.content.res.Configuration.ORIENTATION_LANDSCAPE, true)
+            requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 15_000))
+            retainedResult()
+            val safe = safeBounds()
+            assertTrue(!safe.isEmpty)
+            capture("audit-compare-landscape-initial")
+            revealLargeCompareAction(scenario, device, groupTag, capture)
+            capture("audit-compare-landscape-results")
+            action(groupTag, "Actions", click = true)
+            action("confirmComparisonDecision", "Confirm 0", enabled = false)
+            action("comparisonSelectEligible", "Select eligible", click = true)
+            requireNotNull(device.wait(Until.findObject(By.res("comparisonSelectedCount")
+                .text("3 selected")), 15_000))
+            action("confirmComparisonDecision", "Confirm 3")
+            action("comparisonCancelDecision", "Cancel")
+            capture("audit-compare-landscape-modal")
+            // No activation or media mutation: bounded actual key traversal.
+            // A missing virtual focus observation is recorded, never a PASS.
+            val focusTags = linkedSetOf<String>()
+            repeat(8) { i ->
+                if (device.pressKeyCode(KeyEvent.KEYCODE_TAB)) {
+                    device.waitForIdle()
+                    focusSample("modal-tab-$i")?.let { tag ->
+                        if (focusTags.add(tag) && focusTags.size == 1) capture("audit-compare-landscape-focus")
+                    }
+                }
+            }
+            action("comparisonCancelDecision", "Cancel", click = true)
+            requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 15_000))
+            retainedResult()
+            focusSample("modal-return")
+            scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            awaitOrientation(android.content.res.Configuration.ORIENTATION_PORTRAIT, false)
+            requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 15_000))
+            retainedResult()
+            capture("audit-compare-landscape-return")
+            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPARE_LANDSCAPE_OBSERVED rotation=true modal=true retained=true " +
+                "focus_distinct=${focusTags.size} focus_tags=$focusTags")
+        } catch (failure: Throwable) {
+            runCatching { capture("audit-compare-landscape-failure") }
+            throw failure
+        } finally {
+            scenario.onActivity { it.requestedOrientation = oldOrientation }
+        }
+    }
+
     private suspend fun verifyCompareLargeText(context: android.content.Context,
         photos: List<GalleryPhoto>, originals: Map<Uri, ByteArray>) {
         val dao = AppDatabase.get(context).dao()
@@ -4260,6 +4380,15 @@ class SimilarityDeviceTest {
                 }
                 stage("result_ready")
                 tap("similarityCategory:BURST", "Burst shots (1)")
+                if (auditCompareLandscape()) {
+                    verifyCompareLandscape(scenario, device, "comparisonGroupActions:${burst.id}", retained, generation, ::capture)
+                    assertEquals(before, dao.allPending().toSet())
+                    originals.forEach { (uri, bytes) ->
+                        assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() })
+                    }
+                    android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPARE_LANDSCAPE_PASS rotation=true modal=true retained=true originals_unchanged=true queue_unchanged=true")
+                    return@use
+                }
                 revealLargeCompareAction(scenario, device, "comparisonGroupActions:${burst.id}", ::capture)
                 tap("comparisonGroupActions:${burst.id}", "Actions", minTargetDp = 48)
                 count(0)
