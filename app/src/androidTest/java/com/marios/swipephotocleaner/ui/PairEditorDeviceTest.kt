@@ -354,7 +354,61 @@ class PairEditorDeviceTest {
         }
     }
 
+    /** Observe the actual owning field of an overlong alias error. The
+     * known valid destination and unrelated name must not be changed. */
+    private fun auditAliasErrorOwner() {
+        val pair = FolderPair(42, "Pictures/AuditLeft/", "Pictures/AuditRight/")
+        var saves = 0
+        lateinit var editorView: View
+        compose.setContent {
+            OrganizerTheme(Appearance.LIGHT) {
+                editorView = LocalView.current
+                PairEditorScreen(pair, emptyList(), emptyList(), emptyMap(),
+                    onSave = { _, _, _, _, _, _ -> saves++ }, onBack = {})
+            }
+        }
+        val name = compose.onNodeWithTag("pairEditorLeftName")
+        val path = compose.onNodeWithTag("pairEditorLeftPath")
+        val other = compose.onNodeWithTag("pairEditorRightName")
+        val otherPath = compose.onNodeWithTag("pairEditorRightPath")
+        val save = compose.onNodeWithTag("pairEditorSave")
+        val invalid = "A".repeat(201)
+        val message = "Folder name must be at most 200 characters."
+        fun hideIme() {
+            compose.runOnIdle { editorView.windowInsetsController?.hide(WindowInsets.Type.ime()) }
+            compose.waitUntil(8_000L) { compose.runOnIdle {
+                editorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false
+            } }
+        }
+        other.performScrollTo().performTextReplacement("Unchanged right")
+        hideIme()
+        name.performScrollTo().performTextReplacement(invalid)
+        hideIme()
+        name.performScrollTo().assertIsDisplayed().assertTextContains(invalid)
+        val nameError = name.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
+        path.performScrollTo().assertIsDisplayed().assertTextContains(pair.leftPath)
+        val pathError = path.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
+        save.assertIsNotEnabled()
+        compose.onNodeWithTag("pairEditorValidation").assertIsDisplayed().assertTextContains(message)
+        Log.i("SPC_AUDIT_A11Y", "AUDIT_ALIAS_OWNER_OBSERVED name_error=" + (nameError == message) +
+            " path_error=" + (pathError == message) + " valid_path=true invalid_length=201 save_disabled=true")
+        name.performScrollTo().performTextReplacement("Corrected left")
+        hideIme()
+        assertNull(name.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error))
+        path.performScrollTo().assertTextContains(pair.leftPath)
+        assertNull(path.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error))
+        other.performScrollTo().assertTextContains("Unchanged right")
+        otherPath.performScrollTo().assertTextContains(pair.rightPath)
+        save.assertIsEnabled()
+        compose.runOnIdle { assertEquals(0, saves) }
+        Log.i("SPC_AUDIT_A11Y", "AUDIT_ALIAS_OWNER_COMPLETE corrected=true unrelated_retained=true saves=0")
+    }
+
     @Test fun newPairCannotRemoveAnything() {
+        if (InstrumentationRegistry.getArguments().getString("spc_audit_alias_owner") == "true") {
+            auditAliasErrorOwner()
+            return
+        }
         if (InstrumentationRegistry.getArguments().getString("spc_audit_compact_editor") == "true") {
             auditCompactEditor()
             return

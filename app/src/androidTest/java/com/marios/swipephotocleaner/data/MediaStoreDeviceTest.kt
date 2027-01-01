@@ -3415,7 +3415,119 @@ class MediaStoreDeviceTest {
         }
     }
 
+    /** Actual MainActivity window, not a narrow Box inside a large window.
+     * Host sets/restores font_scale on the disposable emulator only. Observe
+     * the combined landscape+IME state before drawing a product conclusion. */
+    private suspend fun auditLandscapeEditor() {
+        val dao = AppDatabase.get(context).dao()
+        val token = System.nanoTime()
+        val pair = FolderPair(leftPath = "Pictures/AuditLeft$token/", rightPath = "Pictures/AuditRight$token/")
+        val pairId = dao.savePair(pair)
+        val saved = requireNotNull(dao.pairFor(pairId))
+        val queue = dao.allPending().toSet()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val invalid = "/invalid/"
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                val oldOrientation = AtomicInteger()
+                scenario.onActivity { oldOrientation.set(it.requestedOrientation) }
+                fun awaitLandscape() {
+                    val deadline = SystemClock.uptimeMillis() + 15_000
+                    var ready = false
+                    do {
+                        scenario.onActivity { activity ->
+                            val config = activity.resources.configuration
+                            ready = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+                                config.fontScale >= 1.99f
+                        }
+                        if (ready && device.displayWidth > device.displayHeight) return
+                        SystemClock.sleep(120)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    fail("Actual landscape and 2x font configuration not applied")
+                }
+                fun observe(stage: String): Pair<Boolean, Int> {
+                    var ime = false
+                    var bottom = 0
+                    var windowHeight = 0
+                    var font = 0f
+                    scenario.onActivity { activity ->
+                        val view = activity.window.decorView
+                        ime = view.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
+                        bottom = view.rootWindowInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
+                        windowHeight = view.height
+                        font = activity.resources.configuration.fontScale
+                    }
+                    val form = device.findObject(By.res("pairEditorForm"))?.visibleBounds
+                    val path = device.findObject(By.res("pairEditorLeftPath"))?.visibleBounds
+                    val focused = device.findObject(By.res("pairEditorLeftPath").focused(true)) != null
+                    val validation = device.findObject(By.res("pairEditorValidation"))?.visibleBounds
+                    val save = device.findObject(By.res("pairEditorSave"))?.visibleBounds
+                    val usable = form != null && !form.isEmpty && path != null && !path.isEmpty &&
+                        path.bottom <= windowHeight - bottom && focused
+                    Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_EDITOR_OBSERVED stage=$stage " +
+                        "font=$font display=${device.displayWidth}x${device.displayHeight} window_height=$windowHeight " +
+                        "ime=$ime inset=$bottom form=$form path=$path focused=$focused " +
+                        "validation=$validation save=$save usable=$usable")
+                    return usable to bottom
+                }
+                try {
+                    scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                    awaitLandscape()
+                    findHomeNode(device, By.res("pairEdit:$pairId"), "Exact landscape pair edit action").click()
+                    assertNotNull(device.wait(Until.findObject(By.text("Edit pair")), 12_000))
+                    pairEditorControl(device, By.res("pairEditorLeftPath").text(pair.leftPath), "Original left path")
+                        .setText(invalid)
+                    settleEditorInput(scenario, device)
+                    val field = pairEditorControl(device, By.res("pairEditorLeftPath").text(invalid), "Invalid left path")
+                    assertFalse("Hidden IME must allow actual invalid field access", field.visibleBounds.isEmpty)
+                    awaitNativeAction(device, "pairEditorSave", "Save", enabled = false)
+                    assertNotNull(device.wait(Until.findObject(By.res("pairEditorValidation")
+                        .text("Use a valid relative folder path.")), 8_000))
+                    observe("hidden")
+                    field.click()
+                    val deadline = SystemClock.uptimeMillis() + 8_000
+                    var imeShown = false
+                    while (SystemClock.uptimeMillis() < deadline) {
+                        scenario.onActivity { activity ->
+                            imeShown = activity.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
+                        }
+                        if (imeShown) break
+                        SystemClock.sleep(100)
+                    }
+                    assertTrue("Real landscape IME must open", imeShown)
+                    device.waitForIdle()
+                    val (usable, inset) = observe("visible")
+                    assertTrue("Actual IME inset required", inset > 0)
+                    captureVisualEvidence("audit-landscape-editor-ime", awaitIdle = false)
+                    settleEditorInput(scenario, device)
+                    val recovered = pairEditorControl(device, By.res("pairEditorLeftPath").text(invalid), "Restored invalid field")
+                    assertFalse(recovered.visibleBounds.isEmpty)
+                    recovered.setText(pair.leftPath)
+                    settleEditorInput(scenario, device)
+                    pairEditorControl(device, By.res("pairEditorRightPath").text(pair.rightPath), "Unchanged right path")
+                    awaitNativeAction(device, "pairEditorSave", "Save pair", enabled = true)
+                    observe("restored")
+                    assertEquals(saved, dao.pairFor(pairId))
+                    assertEquals(queue, dao.allPending().toSet())
+                    Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_EDITOR_COMPLETE visible_usable=$usable recovered=true no_save=true queue_unchanged=true")
+                } catch (failure: Throwable) {
+                    runCatching { observe("failure") }
+                    runCatching { captureVisualEvidence("audit-landscape-editor-ime", awaitIdle = false) }
+                    throw failure
+                } finally {
+                    scenario.onActivity { it.requestedOrientation = oldOrientation.get() }
+                }
+            }
+        } finally {
+            dao.deletePair(saved)
+        }
+    }
+
     @Test fun pairEditorUiPreservesQueuedOldDestinationAcrossRestart() = runBlocking {
+        if (InstrumentationRegistry.getArguments().getString("spc_audit_landscape_editor") == "true") {
+            auditLandscapeEditor()
+            return@runBlocking
+        }
         // Unlike the DAO-level pair edit regression, this exercises the real
         // Compose pair editor and its Save action before a fresh Activity opens.
         val photo = create("m06_ui_pair_edit_${System.nanoTime()}.jpg")
