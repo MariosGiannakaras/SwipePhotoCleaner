@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="570" viewBox="0 0 1000 570" role="img" aria-labelledby="t d">
+<title id="t">G-UX-07 — destination label contrast</title><desc id="d">Schematic comparison, not captured screenshots. Existing white title over a bright card with shadow, versus white title over a compact opaque dark backing attached to the same card.</desc>
+<rect width="1000" height="570" fill="#fafafa"/>
+<g font-family="Arial,sans-serif" fill="#17181a">
+<text x="30" y="34" font-size="23" font-weight="bold">G-UX-07 · Swipe label on bright media</text>
+<text x="30" y="58" font-size="13">Schematic illustration only — actual contrast measurements are in audit checkpoint DM.</text>
+<text x="40" y="91" font-size="17" font-weight="bold">Before · present treatment</text>
+<text x="530" y="91" font-size="17" font-weight="bold">After · proposed localized backing</text>
+</g>
+<defs><linearGradient id="tint" x2="0" y2="1"><stop stop-color="#f3c8cb"/><stop offset=".65" stop-color="#fff"/></linearGradient><filter id="shadow"><feDropShadow dx="0" dy="1" stdDeviation="3" flood-opacity=".8"/></filter></defs>
+<g transform="translate(40 104)">
+<rect width="430" height="330" rx="14" fill="#101113"/>
+<g transform="translate(-13 12) rotate(-4 215 150)"><rect x="25" y="4" width="368" height="302" rx="14" fill="url(#tint)"/>
+<text x="355" y="64" text-anchor="end" fill="#fff" font-family="Arial,sans-serif" font-size="21" font-weight="600" filter="url(#shadow)">Trash</text></g>
+</g>
+<g transform="translate(530 104)">
+<rect width="430" height="330" rx="14" fill="#101113"/>
+<g transform="translate(-13 12) rotate(-4 215 150)"><rect x="25" y="4" width="368" height="302" rx="14" fill="url(#tint)"/>
+<rect x="285" y="38" width="84" height="36" rx="8" fill="#202124"/>
+<text x="355" y="64" text-anchor="end" fill="#fff" font-family="Arial,sans-serif" font-size="21" font-weight="600">Trash</text></g>
+</g>
+<g font-family="Arial,sans-serif" fill="#17181a" font-size="14">
+<text x="40" y="462">Measured bright held-card contrast: 1.35–1.48:1</text>
+<text x="40" y="482">Local-shadow diagnostic: 3.49–3.80:1</text>
+<text x="530" y="462">Opaque backing provides a predictable local contrast.</text>
+<text x="530" y="482">Actual rendered contrast still requires native validation.</text>
+<text x="40" y="517">Keep the same position, title, direction, fit, tint and shared card transform.</text>
+<text x="40" y="540">No permanent label, extra button, viewport reduction or changes to gesture/decision authority.</text>
+</g></svg>
