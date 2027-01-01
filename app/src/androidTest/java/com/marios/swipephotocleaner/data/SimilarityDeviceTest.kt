@@ -4137,6 +4137,79 @@ class SimilarityDeviceTest {
 
     /** Isolate large-font modal journey from the large grouped-workflow
      * coroutine; fixture setup and cleanup remain owned by its caller. */
+    /** Observe the actual large-text list owner and its persisted scroll
+     * anchor; don't infer scrolling from a successful injected gesture. */
+    private fun revealLargeCompareAction(
+        scenario: ActivityScenario<MainActivity>, device: UiDevice, tag: String,
+        capture: (String) -> Unit
+    ) {
+        val listTag = "similarityResultsList"
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val deadline = SystemClock.uptimeMillis() + 40_000L
+        var greatestOffset = -1
+        var initialOffset: Int? = null
+        fun observe(step: String): Boolean {
+            var index = -1
+            var offset = -1
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession
+                index = session.index
+                offset = session.offset
+            }
+            if (initialOffset == null) initialOffset = offset
+            val nodes = freshNativeNodes(setOf(listTag, tag))
+            val viewport = nodes[listTag]?.bounds
+            val target = nodes[tag]
+            val visible = viewport != null && target != null &&
+                viewport.contains(target.bounds) && target.bounds.height() > 0 &&
+                target.enabled && target.clickable
+            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPARE_SCROLL step=$step index=$index offset=$offset " +
+                "viewport=$viewport target=${target?.bounds} enabled=${target?.enabled} visible=$visible")
+            if (offset > greatestOffset) {
+                greatestOffset = offset
+                if (offset > (initialOffset ?: 0)) capture("audit-compare-large-scroll")
+            }
+            return visible
+        }
+        fun nativeScroll(): Boolean {
+            val root = freshNativeRoot(automation) ?: return false
+            fun visit(node: AccessibilityNodeInfo): Boolean? {
+                if (node.viewIdResourceName == listTag && node.refresh() &&
+                    node.viewIdResourceName == listTag && node.isVisibleToUser) {
+                    val action = AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    return node.actionList.any { it.id == action } && node.performAction(action)
+                }
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i) ?: continue
+                    try { visit(child)?.let { return it } } finally { child.recycle() }
+                }
+                return null
+            }
+            return try { visit(root) == true } finally { root.recycle() }
+        }
+        if (observe("initial")) return
+        // Search forward first, without scrolling back to the initial state
+        // before preserving the deepest actual viewport and offset.
+        for (i in 0 until 16) {
+            if (SystemClock.uptimeMillis() >= deadline) break
+            val moved = nativeScroll()
+            SystemClock.sleep(300)
+            if (observe("native-$i-$moved")) return
+            val viewport = freshNativeNodes(setOf(listTag))[listTag]?.bounds
+            if (viewport != null && viewport.height() > 8) {
+                // Use the actual owner's edge, not its clickable image strip.
+                val x = viewport.left + minOf(10, viewport.width()/2)
+                device.swipe(x, viewport.bottom - viewport.height()/8,
+                    x, viewport.top + viewport.height()/8, 24)
+                SystemClock.sleep(300)
+                if (observe("touch-$i")) return
+            }
+        }
+        throw AssertionError("Exact group action not visible after bounded forward scroll; " +
+            "initial_offset=$initialOffset max_offset=$greatestOffset " +
+            nativeWindowEvidence("similarityResultsList", "comparisonGroupActions", "similarityGroup"))
+    }
+
     private suspend fun verifyCompareLargeText(context: android.content.Context,
         photos: List<GalleryPhoto>, originals: Map<Uri, ByteArray>) {
         val dao = AppDatabase.get(context).dao()
@@ -4179,14 +4252,16 @@ class SimilarityDeviceTest {
                     val result = requireNotNull(session.combined.result)
                     assertEquals(allUris, result.snapshot.media.map { it.uri.toString() }.toSet())
                     assertEquals(ComparisonRequest.ALL, session.combinedRequest)
+                    val actualBurst = result.burst.groups.single()
+                    assertEquals(burst.photos.map { it.uri }.toSet(), actualBurst.photos.map { it.uri }.toSet())
+                    assertEquals(burst.id, actualBurst.id)
                     retained = result
                     generation = session.combined.attemptGeneration
                 }
                 stage("result_ready")
                 tap("similarityCategory:BURST", "Burst shots (1)")
-                findVisibleListNode(device, "similarityResultsList",
-                    By.res("comparisonGroupActions:${burst.id}"), "Group Actions")
-                tap("comparisonGroupActions:${burst.id}", "Actions")
+                revealLargeCompareAction(scenario, device, "comparisonGroupActions:${burst.id}", ::capture)
+                tap("comparisonGroupActions:${burst.id}", "Actions", minTargetDp = 48)
                 count(0)
                 awaitNativeAction(device, "confirmComparisonDecision", "Confirm 0", enabled = false)
                 stage("modal_ready")
