@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="620" viewBox="0 0 1040 620" role="img" aria-labelledby="t d">
+<title id="t">G-UX-08 — Compare in short landscape windows</title><desc id="d">Schematic comparison: fixed filters and category text leave a very small clipped list; in the proposal the same content scrolls in the available height, exposing the full group actions.</desc>
+<rect width="1040" height="620" fill="#fafafa"/>
+<g font-family="Arial,sans-serif" fill="#1c1b20"><text x="28" y="34" font-size="24" font-weight="bold">G-UX-08 · Compare in short windows</text><text x="28" y="59" font-size="14">Schematic, not captured screenshots. Actual measurements and captures: checkpoint DV.</text>
+<text x="32" y="99" font-size="17" font-weight="bold">Before · fixed chrome</text><text x="548" y="99" font-size="17" font-weight="bold">After · scroll to the same group</text></g>
+<defs><clipPath id="a"><rect x="34" y="116" width="462" height="213" rx="8"/></clipPath><clipPath id="b"><rect x="548" y="116" width="462" height="213" rx="8"/></clipPath></defs>
+<g font-family="Arial,sans-serif" font-size="14" fill="#1c1b20">
+<rect x="34" y="116" width="462" height="213" rx="8" fill="#f3f2f6" stroke="#77717e"/>
+<g clip-path="url(#a)"><text x="49" y="134" font-size="11">3:56</text><text x="50" y="156" font-weight="bold" font-size="19">‹ Compare</text><text x="51" y="182" fill="#5b4299">All time   ·   All albums   ·   Rescan   ·   Scan tools</text>
+<text x="50" y="206">5 photos · 0 videos</text>
+<g fill="#e4e2eb"><rect x="50" y="218" width="147" height="23" rx="6"/><rect x="202" y="218" width="143" height="23" rx="6"/><rect x="350" y="218" width="121" height="23" rx="6"/><rect x="50" y="246" width="121" height="22" rx="6"/></g><text x="55" y="234">Exact duplicates (2)</text><text x="208" y="234">Visual duplicates (0)</text><text x="355" y="234">Similar shots (0)</text><text x="55" y="262">Burst shots (1)</text><text x="50" y="283">Recognized burst sequences in accessible, included</text><text x="50" y="300">sources · no image analysis.</text><rect x="50" y="306" width="120" height="27" rx="11" fill="#5b4299"/><text x="58" y="324" fill="white">Compare A/B</text><rect x="178" y="306" width="78" height="27" rx="11" fill="#efe9f7"/><text x="190" y="324">Actions</text></g>
+<rect x="36" y="318" width="458" height="10" fill="#f3f2f6"/><path d="M37 305H493M37 318H493" stroke="#a32843" stroke-dasharray="4 3" fill="none"/>
+<rect x="548" y="116" width="462" height="213" rx="8" fill="#f3f2f6" stroke="#77717e"/>
+<g clip-path="url(#b)"><text x="564" y="134" font-size="11">3:56</text><text x="564" y="156" font-weight="bold" font-size="19">‹ Compare</text><text x="564" y="182" fill="#595560">↑ Scroll back for filters and categories</text><text x="564" y="202" font-weight="bold">3 photos · 2.8 kB</text><text x="564" y="221">Inspect individual burst frames before discarding.</text>
+<rect x="564" y="230" width="65" height="45" rx="4" fill="#8aabb8"/><rect x="636" y="230" width="65" height="45" rx="4" fill="#a0b7bc"/><rect x="708" y="230" width="65" height="45" rx="4" fill="#93b0b4"/>
+<rect x="564" y="283" width="128" height="30" rx="12" fill="#5b4299"/><text x="578" y="303" fill="white">Compare A/B</text><rect x="702" y="283" width="91" height="30" rx="12" fill="#efe9f7"/><text x="720" y="303">Actions</text></g>
+<text x="34" y="358" fill="#a32843" font-weight="bold">Actual list: 60 px; Actions: 126 px</text><text x="548" y="358" font-weight="bold">Same actions, fully reachable after scrolling</text>
+<text x="34" y="393">The fixed header consumes the available height.</text><text x="548" y="393">Illustrates a scrolled position, not new UI copy.</text>
+<text x="34" y="443" font-weight="bold">Keep unchanged</text><text x="34" y="469">Ordinary-height layout, category meanings, permissions, group identities, scan and decision callbacks.</text><text x="34" y="493">No smaller text, hidden warning, new action, automatic scan, or change to media/consent authority.</text>
+<text x="34" y="537" font-weight="bold">Acceptance</text><text x="34" y="561">Actual landscape 200%: complete controls, results and modal reachable; rotation retains scan and media.</text><text x="34" y="583">Proposed scroll geometry is schematic; actual window and screenshot tests remain mandatory.</text>
+</g></svg>
