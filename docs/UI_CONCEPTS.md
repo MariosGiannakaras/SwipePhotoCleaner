@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2027-01-01 — approved G-UX-07 moving photo label contrast
+
+Owner approved the DM localized backing concept. Retain the existing moving white destination label and current glyph anchor, width, typography and corner; opaque dark rounded backing occupies existing margin space, shares the existing label reveal and complete card transform/fade. No whole-photo darkening, resting label, viewport reduction, new control or gesture/decision change. [Concept 05](audit-mockups/05-G-UX-07-photo-label-contrast.svg) is schematic; actual native raster contrast and release frames must be reviewed.
+
 ## 2027-01-01 — approved G-UX-05 and G-UX-06 editor corrections
 
 The owner approved both DE findings: invalid names and paths each retain their own error semantics and visual error state; keep the existing footer message order and Save guard. In short available height after insets, scroll the same header, form, validation and Save together; keep the focused input reachable above the keyboard and preserve ordinary-height pinned header/footer and the existing draft, switches and actions. [Approved layout concept 04](audit-mockups/04-G-UX-06-landscape-editor-ime.svg) is schematic, not implementation evidence. Native validation and actual visual review remain mandatory.

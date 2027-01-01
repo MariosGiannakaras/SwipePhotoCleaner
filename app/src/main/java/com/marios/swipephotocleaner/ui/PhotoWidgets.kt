@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1204,19 +1203,27 @@ fun SwipePhoto(
                     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
                     val corner = if (isRight == ltr) Alignment.TopStart else Alignment.TopEnd
                     val maxWidth = with(LocalDensity.current) { (cardWidthPx * 0.52f).toDp() }
+                    // The opaque local backing makes the held title independent
+                    // of photo luminance. Reserve it inside the existing margins:
+                    // the glyph anchor and available text width remain unchanged.
+                    // Both backing and text share the existing reveal/card fade.
+                    val horizontalInset = 6.dp
+                    val verticalInset = minOf(4.dp, titleTop)
                     Text(
                         name,
                         color = Color.White,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 5f)
+                            fontWeight = FontWeight.SemiBold
                         ),
                         textAlign = if (isRight) TextAlign.Left else TextAlign.Right,
                         modifier = Modifier.align(corner)
-                            .padding(top = titleTop, start = 16.dp, end = 16.dp)
-                            .widthIn(max = minOf(280.dp, maxWidth))
+                            .padding(top = titleTop - verticalInset,
+                                start = 16.dp - horizontalInset, end = 16.dp - horizontalInset)
+                            .widthIn(max = minOf(280.dp, maxWidth) + horizontalInset * 2)
                             .graphicsLayer { alpha = swipeChoiceLabelOpacity(currentSwipeProgress()) }
-                            .testTag("sortChoice:${foreground.uri}"),
+                            .background(Color(0xFF202124), RoundedCornerShape(6.dp))
+                            .testTag("sortChoice:${foreground.uri}")
+                            .padding(horizontal = horizontalInset, vertical = verticalInset),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )

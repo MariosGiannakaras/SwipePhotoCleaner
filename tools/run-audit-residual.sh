@@ -110,7 +110,7 @@ run_method() {
     # Retain exact bounded synthetic observation lines even on a failed method.
     adb logcat -d -v brief -s SPC_AUDIT_A11Y:I SPC_A05_PERF:I SPC_AUDIT_TIMEOUT:I SPC_BATCH_NOTIFICATION:I SPC_M07_GESTURE:I ActivityManager:I '*:S' |
         tr -d '\r' > "$out/$flag.log" || return 1
-    grep -E 'AUDIT_(PHOTO_CONTRAST|PHOTO_CONTRAST_COMPLETE|LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|ALIAS_OWNER_OBSERVED|ALIAS_OWNER_COMPLETE|LANDSCAPE_EDITOR_OBSERVED|LANDSCAPE_EDITOR_COMPLETE|LANDSCAPE_IME_NOTICE|LANDSCAPE_SCROLL|EDITOR_PATH|EDITOR_PATH_AFTER_TEXT|EDITOR_PATH_FAILURE|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 40 || true
+    grep -E 'AUDIT_(PHOTO_CONTRAST|PHOTO_CONTRAST_COMPLETE|LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|ALIAS_OWNER_OBSERVED|ALIAS_OWNER_COMPLETE|LANDSCAPE_EDITOR_OBSERVED|LANDSCAPE_EDITOR_COMPLETE|LANDSCAPE_IME_NOTICE|LANDSCAPE_SCROLL|EDITOR_PATH|EDITOR_PATH_AFTER_TEXT|EDITOR_PATH_FAILURE|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 80 || true
     # Retain exactly one bounded synthetic failure image from each failed
     # method. No screenshot is a substitute for the instrumentation oracle.
     if [[ -n "$screen" ]] && adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png"; then
@@ -153,10 +153,37 @@ run_method() {
     return "$rc"
 }
 if [[ "$lane" == audit-accessibility ]]; then
-    run_method "$app.ui.SwipeReleaseDeviceTest" acceptedSwipeRetainsOverlayUntilReleaseEndsIncludingLastPhoto spc_audit_photo_contrast
-    [[ "$(grep -c 'AUDIT_PHOTO_CONTRAST theme=' "$out/spc_audit_photo_contrast.log" || true)" == 24 ]]
-    [[ "$(grep -c 'AUDIT_PHOTO_CONTRAST_COMPLETE cases=24 unchanged=3 decisions=0' "$out/spc_audit_photo_contrast.log" || true)" == 1 ]]
-    echo "AUDIT_RESIDUAL_PHOTO_CONTRAST_COMPLETE methods=1 cases=24"
+    failed=0
+    run_method "$app.ui.SwipeReleaseDeviceTest" acceptedSwipeRetainsOverlayUntilReleaseEndsIncludingLastPhoto spc_audit_photo_contrast || failed=1
+    [[ "$(grep -c 'AUDIT_PHOTO_CONTRAST theme=' "$out/spc_audit_photo_contrast.log" || true)" == 64 ]] || failed=1
+    [[ "$(grep -c 'AUDIT_PHOTO_CONTRAST_COMPLETE cases=64 unchanged=4 decisions=0' "$out/spc_audit_photo_contrast.log" || true)" == 1 ]] || failed=1
+    for visual in audit-photo-contrast-white audit-photo-contrast-pattern; do
+        if adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"; then
+            timeout 15s adb pull "/data/local/tmp/SwipePhotoCleanerM07/$visual.png" "$out/$visual.png" >/dev/null &&
+                python3 -c 'import sys; sys.path.insert(0,"tools"); from pathlib import Path; from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES; p=Path(sys.argv[1]); assert 100 < p.stat().st_size <= MAX_COMPACT_SOURCE_BYTES; emit_compact(sys.argv[2],p.read_bytes(),focused=True)' "$out/$visual.png" "${visual^^}" || failed=1
+        else
+            echo "AUDIT_VISUAL_NOT_CAPTURED $visual"
+            failed=1
+        fi
+    done
+    # Revalidate only directly affected release/overlay behavior.
+    run_method "$app.ui.SwipeReleaseDeviceTest" acceptedSwipeRetainsOverlayUntilReleaseEndsIncludingLastPhoto spc_gux07_release || failed=1
+    for visual in release-before release-right-next-early release-right-next-mid release-next-rest release-left-final-early release-left-final-mid release-final-empty release-right-final-early release-right-final-mid; do
+        adb shell rm -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"
+    done
+    run_method "$app.ui.SwipeReleaseDeviceTest" captureDecodedSyntheticReleaseFrames spc_gux07_frames || failed=1
+    for visual in release-before release-right-next-early release-right-next-mid release-next-rest release-left-final-early release-left-final-mid release-final-empty release-right-final-early release-right-final-mid; do
+        if adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"; then
+            timeout 15s adb pull "/data/local/tmp/SwipePhotoCleanerM07/$visual.png" "$out/$visual.png" >/dev/null &&
+                python3 -c 'import sys; sys.path.insert(0,"tools"); from pathlib import Path; from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES; p=Path(sys.argv[1]); assert 100 < p.stat().st_size <= MAX_COMPACT_SOURCE_BYTES; emit_compact(sys.argv[2],p.read_bytes(),focused=True)' "$out/$visual.png" "GUX07-${visual^^}" || failed=1
+        else
+            echo "AUDIT_VISUAL_NOT_CAPTURED $visual"
+            failed=1
+        fi
+    done
+    run_method "$app.ui.RealSwipeReleaseDeviceTest" acceptedReleaseShowsDistinctRealTimeBlendedFrames spc_gux07_real_release || failed=1
+    test "$failed" = 0
+    echo "AUDIT_RESIDUAL_PHOTO_CONTRAST_COMPLETE methods=4 cases=64"
 elif [[ "$lane" == audit-performance ]]; then
     run_method "$app.data.MediaPerformanceDeviceTest" boundedProviderScanThumbnailAndVerifiedMoveCosts spc_audit_large_photo
     [[ "$(grep -c 'AUDIT_RESOURCE_CYCLES_PASS cycles=24 warmup=2 still=26 original=26 digests=26 ' "$out/spc_audit_large_photo.log" || true)" == 1 ]]
