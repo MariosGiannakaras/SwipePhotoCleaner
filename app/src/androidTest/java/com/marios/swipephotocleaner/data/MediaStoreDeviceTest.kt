@@ -3418,6 +3418,33 @@ class MediaStoreDeviceTest {
     /** Actual MainActivity window, not a narrow Box inside a large window.
      * Host sets/restores font_scale on the disposable emulator only. Observe
      * the combined landscape+IME state before drawing a product conclusion. */
+    /** Match the exact field by tag before checking its full native text.
+     * Combining the selector with expected text hides the distinction between
+     * an unreachable node and a visible node with the wrong draft. */
+    private fun auditExactEditorPath(device: UiDevice, side: String, expected: String, stage: String): UiObject2 {
+        val tag = "pairEditor${side}Path"
+        try {
+            val node = pairEditorControl(device, By.res(tag), stage)
+            val actual = node.text
+            val bounds = node.visibleBounds
+            Log.i("SPC_AUDIT_A11Y", "AUDIT_EDITOR_PATH stage=$stage tag=$tag text=$actual " +
+                "expected=$expected bounds=$bounds enabled=${node.isEnabled}")
+            assertEquals("Exact native draft at $stage", expected, actual)
+            assertFalse("Native field must be visible at $stage", bounds.isEmpty)
+            assertTrue("Path field must remain enabled at $stage", node.isEnabled)
+            return node
+        } catch (failure: Throwable) {
+            // These are synthetic fixture paths only. Record the current native
+            // field nodes before another gesture, even if the expected node
+            // is not present in the accessible viewport.
+            val native = freshNativeNodes(setOf("pairEditorForm", "pairEditorLeftPath",
+                "pairEditorRightPath", "pairEditorValidation", "pairEditorSave"))
+            Log.i("SPC_AUDIT_A11Y", "AUDIT_EDITOR_PATH_FAILURE stage=$stage native=$native")
+            runCatching { captureVisualEvidence("pair-editor-fields-diagnostic", awaitIdle = false) }
+            throw failure
+        }
+    }
+
     private suspend fun auditLandscapeEditor() {
         val dao = AppDatabase.get(context).dao()
         val token = System.nanoTime()
@@ -3475,16 +3502,15 @@ class MediaStoreDeviceTest {
                     awaitLandscape()
                     findHomeNode(device, By.res("pairEdit:$pairId"), "Exact landscape pair edit action").click()
                     assertNotNull(device.wait(Until.findObject(By.text("Edit pair")), 12_000))
-                    pairEditorControl(device, By.res("pairEditorLeftPath").text(pair.leftPath), "Original left path")
-                        .setText(invalid)
+                    auditExactEditorPath(device, "Left", pair.leftPath, "landscape_original").setText(invalid)
+                    observe("after_text")
                     settleEditorInput(scenario, device)
-                    val field = pairEditorControl(device, By.res("pairEditorLeftPath").text(invalid), "Invalid left path")
-                    assertFalse("Hidden IME must allow actual invalid field access", field.visibleBounds.isEmpty)
+                    auditExactEditorPath(device, "Left", invalid, "landscape_invalid_hidden")
                     awaitNativeAction(device, "pairEditorSave", "Save", enabled = false)
                     assertNotNull(device.wait(Until.findObject(By.res("pairEditorValidation")
                         .text("Use a valid relative folder path.")), 8_000))
                     observe("hidden")
-                    field.click()
+                    auditExactEditorPath(device, "Left", invalid, "landscape_before_ime").click()
                     val deadline = SystemClock.uptimeMillis() + 8_000
                     var imeShown = false
                     while (SystemClock.uptimeMillis() < deadline) {
@@ -3504,13 +3530,12 @@ class MediaStoreDeviceTest {
                     pairEditorControl(device, By.res("pairEditorValidation")
                         .text("Use a valid relative folder path."), "Short-window validation")
                     pairEditorControl(device, By.res("pairEditorSave").enabled(false), "Short-window disabled Save")
-                    pairEditorControl(device, By.res("pairEditorRightPath").text(pair.rightPath), "Short-window other path")
+                    auditExactEditorPath(device, "Right", pair.rightPath, "landscape_other_visible")
                     settleEditorInput(scenario, device)
-                    val recovered = pairEditorControl(device, By.res("pairEditorLeftPath").text(invalid), "Restored invalid field")
-                    assertFalse(recovered.visibleBounds.isEmpty)
-                    recovered.setText(pair.leftPath)
+                    auditExactEditorPath(device, "Left", invalid, "landscape_recovered").setText(pair.leftPath)
                     settleEditorInput(scenario, device)
-                    pairEditorControl(device, By.res("pairEditorRightPath").text(pair.rightPath), "Unchanged right path")
+                    auditExactEditorPath(device, "Left", pair.leftPath, "landscape_corrected")
+                    auditExactEditorPath(device, "Right", pair.rightPath, "landscape_other_retained")
                     awaitNativeAction(device, "pairEditorSave", "Save pair", enabled = true)
                     observe("restored")
                     assertEquals(saved, dao.pairFor(pairId))
@@ -3577,20 +3602,18 @@ class MediaStoreDeviceTest {
                 pairEditorControl(device, By.res("pairEditorRightPath").text(left),
                     "Right duplicate destination")
                 captureVisualEvidence("editor-duplicate-disabled")
-                pairEditorControl(device, By.res("pairEditorRightPath").text(left).enabled(true),
-                    "Right destination to invalidate").setText("/Pictures/NotRelative/")
+                auditExactEditorPath(device, "Right", left, "normal_duplicate").setText("/Pictures/NotRelative/")
+                Log.i("SPC_AUDIT_A11Y", "AUDIT_EDITOR_PATH_AFTER_TEXT stage=normal_invalid native=" +
+                    freshNativeNodes(setOf("pairEditorRightPath", "pairEditorForm", "pairEditorValidation")))
                 settleEditorInput(scenario, device)
-                pairEditorControl(device, By.res("pairEditorRightPath").text("/Pictures/NotRelative/"),
-                    "Invalid absolute destination")
+                auditExactEditorPath(device, "Right", "/Pictures/NotRelative/", "normal_invalid")
                 assertNotNull("Invalid destination must explain the disabled Save",
                     device.wait(Until.findObject(By.res("pairEditorValidation")
                         .text("Use a valid relative folder path.")), 8_000))
                 awaitNativeAction(device, "pairEditorSave", "Save", enabled = false)
-                pairEditorControl(device, By.res("pairEditorRightPath").text("/Pictures/NotRelative/").enabled(true),
-                    "Invalid destination to correct").setText(newRight)
+                auditExactEditorPath(device, "Right", "/Pictures/NotRelative/", "normal_before_correct").setText(newRight)
                 settleEditorInput(scenario, device)
-                pairEditorControl(device, By.res("pairEditorRightPath").text(newRight),
-                    "Corrected right destination")
+                auditExactEditorPath(device, "Right", newRight, "normal_corrected")
                 val (saveX, saveY) = awaitNativeAction(device, "pairEditorSave", "Save pair",
                     enabled = true, stableForMs = 300)
                 assertTrue("Save pair did not receive physical input", device.click(saveX, saveY))

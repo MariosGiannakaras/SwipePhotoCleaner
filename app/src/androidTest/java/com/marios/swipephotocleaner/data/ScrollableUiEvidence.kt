@@ -45,8 +45,13 @@ internal fun findVisibleListNode(
                 if (bounds != null && bounds.height() > 0) {
                     val top = bounds.top + bounds.height() / 5
                     val bottom = bounds.bottom - bounds.height() / 5
-                    device.swipe(bounds.centerX(), if (down) bottom else top,
-                        bounds.centerX(), if (down) top else bottom, 16)
+                    // In the editor, a centered gesture crosses editable text
+                    // fields and can be consumed by text selection. Use the
+                    // scroll container's own leading padding instead.
+                    val x = if (listTag == "pairEditorForm")
+                        bounds.left + minOf(8, bounds.width() / 2) else bounds.centerX()
+                    device.swipe(x, if (down) bottom else top,
+                        x, if (down) top else bottom, 16)
                 }
             } catch (_: StaleObjectException) { /* Retry with fresh bounds. */ }
             SystemClock.sleep(300)
