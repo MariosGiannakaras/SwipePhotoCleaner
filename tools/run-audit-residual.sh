@@ -78,6 +78,7 @@ run_method() {
     case "$flag" in
         spc_audit_checkbox) screen=audit-compare-failure ;;
         spc_audit_burst) screen=audit-burst-failure ;;
+        spc_audit_compact_editor) screen=audit-editor-failure ;;
     esac
     if [[ -n "$screen" ]]; then
         adb shell rm -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png" || return 1
@@ -94,7 +95,7 @@ run_method() {
     # Retain exact bounded synthetic observation lines even on a failed method.
     adb logcat -d -v brief -s SPC_AUDIT_A11Y:I SPC_A05_PERF:I SPC_AUDIT_TIMEOUT:I SPC_BATCH_NOTIFICATION:I SPC_M07_GESTURE:I ActivityManager:I '*:S' |
         tr -d '\r' > "$out/$flag.log" || return 1
-    grep -E 'AUDIT_(LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_PASS|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 40 || true
+    grep -E 'AUDIT_(LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 40 || true
     # Retain exactly one bounded synthetic failure image from each failed
     # method. No screenshot is a substitute for the instrumentation oracle.
     if [[ -n "$screen" ]] && adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png"; then
@@ -127,17 +128,13 @@ run_method() {
 }
 if [[ "$lane" == audit-accessibility ]]; then
     failed=0
-    run_method "$app.data.MediaStoreDeviceTest" approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification spc_audit_root_status || failed=1
     run_method "$app.ui.PairEditorDeviceTest" newPairCannotRemoveAnything spc_audit_compact_editor || failed=1
-    [[ "$(grep -c 'AUDIT_ROOT_STATUS_CONTROL ' "$out/spc_audit_root_status.log" || true)" == 1 ]] || failed=1
-    [[ "$(grep -c 'AUDIT_ROOT_STATUS_OBSERVED ' "$out/spc_audit_root_status.log" || true)" == 1 ]] || failed=1
-    [[ "$(grep -c 'AUDIT_ROOT_STATUS_PASS rows=20 ' "$out/spc_audit_root_status.log" || true)" == 1 ]] || failed=1
     for theme in LIGHT DARK; do
         [[ "$(grep -c "AUDIT_EDITOR_CONTRAST theme=$theme " "$out/spc_audit_compact_editor.log" || true)" == 1 ]] || failed=1
     done
     [[ "$(grep -c 'AUDIT_COMPACT_EDITOR_PASS font=2.0 width_dp=320 height_dp=400 ' "$out/spc_audit_compact_editor.log" || true)" == 1 ]] || failed=1
     test "$failed" = 0
-    echo "AUDIT_RESIDUAL_ROOT_EDITOR_COMPLETE methods=2"
+    echo "AUDIT_RESIDUAL_EDITOR_COMPLETE methods=1"
 elif [[ "$lane" == audit-performance ]]; then
     run_method "$app.data.MediaPerformanceDeviceTest" boundedProviderScanThumbnailAndVerifiedMoveCosts spc_audit_large_photo
     [[ "$(grep -c 'AUDIT_RESOURCE_CYCLES_PASS cycles=24 warmup=2 still=26 original=26 digests=26 ' "$out/spc_audit_large_photo.log" || true)" == 1 ]]

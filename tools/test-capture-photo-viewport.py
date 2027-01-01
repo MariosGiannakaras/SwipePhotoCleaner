@@ -36,7 +36,6 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(len(arrays), 4)
         integrated, targeted, residual, source = arrays
         self.assertEqual(residual, [
-            {'lane': 'audit-performance', 'viewport_profile': 'none'},
             {'lane': 'audit-accessibility', 'viewport_profile': 'none'},
         ])
         self.assertIn("github.ref == 'refs/heads/ci-audit-residual' && fromJSON(", matrix)

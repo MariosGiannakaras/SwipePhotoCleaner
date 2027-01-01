@@ -202,6 +202,7 @@ class PairEditorDeviceTest {
      * original rendered pixels of the visible validation text, not WebP. */
     private fun auditCompactEditor() {
         val appearance = mutableStateOf(Appearance.LIGHT)
+        val compact = mutableStateOf(true)
         val mixed = "Mixed Ελληνικά العربية"
         val chosen = "Pictures/Audit Ελληνικά العربية/"
         val pair = FolderPair(42, "Pictures/AuditLeft/", "Pictures/AuditRight/")
@@ -213,7 +214,7 @@ class PairEditorDeviceTest {
                 editorView = LocalView.current
                 val density = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
-                    Box(Modifier.size(320.dp, 400.dp)) {
+                    Box(if (compact.value) Modifier.size(320.dp, 400.dp) else Modifier.fillMaxSize()) {
                         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
                             contentColor = MaterialTheme.colorScheme.onBackground) {
                             PairEditorScreen(pair, listOf(chosen), emptyList(), emptyMap(),
@@ -230,29 +231,62 @@ class PairEditorDeviceTest {
         val save = compose.onNodeWithTag("pairEditorSave")
         val validation = compose.onNodeWithTag("pairEditorValidation")
         val expected = "Use a valid relative folder path."
-        rightName.performScrollTo().performTextReplacement(mixed)
-        left.performScrollTo().performTextReplacement("/invalid/")
-        left.assertIsDisplayed()
-        val error = left.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
-        assertEquals("Validation must be associated with the invalid field", expected, error)
-        save.assertIsNotEnabled()
-        validation.assertIsDisplayed().assertTextContains(expected)
         fun hideIme() {
             compose.runOnIdle { editorView.windowInsetsController?.hide(WindowInsets.Type.ime()) }
             compose.waitUntil(timeoutMillis = 8_000L) {
-                compose.runOnIdle { editorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false }
+                compose.runOnIdle {
+                    editorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false
+                }
             }
+            compose.waitForIdle()
         }
-        left.performTouchInput { click(center) }
-        left.assertIsFocused()
-        val imeShown = runCatching {
-            compose.waitUntil(timeoutMillis = 5_000L) {
-                compose.runOnIdle { editorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true }
+        fun geometry(stage: String) {
+            val (shown, inset, height) = compose.runOnIdle {
+                val insets = editorView.rootWindowInsets
+                Triple(insets?.isVisible(WindowInsets.Type.ime()),
+                    insets?.getInsets(WindowInsets.Type.ime())?.bottom, editorView.height)
             }
-        }.isSuccess
-        val focusedBounds = left.fetchSemanticsNode().boundsInRoot
-        left.assertIsDisplayed()
-        hideIme()
+            val tags = listOf("pairEditorForm", "pairEditorLeftPath", "pairEditorValidation", "pairEditorSave")
+            val bounds = tags.joinToString(";") { tag ->
+                val node = runCatching { compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot }.getOrNull()
+                "$tag=$node"
+            }
+            Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPACT_EDITOR_GEOMETRY stage=$stage compact=${compact.value} ime=$shown inset=$inset view_height=$height $bounds")
+        }
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            // Text replacement can open the real OS IME. The artificial
+            // 400dp container is not the actual resized Activity window.
+            // Observe the combined state, then test compact reflow with IME
+            // hidden and real-window IME visibility as separate conditions.
+            rightName.performScrollTo().performTextReplacement(mixed)
+            hideIme()
+            left.performScrollTo().assertIsDisplayed().performTextReplacement("/invalid/")
+            geometry("after_invalid")
+            hideIme()
+            geometry("compact_hidden")
+            left.performScrollTo().assertIsDisplayed()
+            val error = left.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
+            assertEquals("Validation must be associated with the invalid field", expected, error)
+            save.assertIsNotEnabled()
+            validation.assertIsDisplayed().assertTextContains(expected)
+            // Focus/IME check on actual full available window, still 2x.
+            compose.runOnIdle { compact.value = false }
+            compose.waitForIdle()
+            left.performScrollTo().performTouchInput { click(center) }
+            left.assertIsFocused()
+            val imeShown = runCatching {
+                compose.waitUntil(timeoutMillis = 5_000L) {
+                    compose.runOnIdle { editorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true }
+                }
+            }.isSuccess
+            geometry("real_window_ime")
+            val focusedBounds = left.fetchSemanticsNode().boundsInRoot
+            left.assertIsDisplayed()
+            hideIme()
+            compose.runOnIdle { compact.value = true }
+            compose.waitForIdle()
+            geometry("compact_restored")
         // Measure only actual fully covered glyph/background pixels of a
         // known opaque text role; antialiased edge pixels are not text colors.
         fun luminance(argb: Int): Double {
@@ -289,17 +323,20 @@ class PairEditorDeviceTest {
             assertTrue("Actual opaque foreground and background samples required", foreground > 0 && background > 0)
             assertTrue("Normal validation text must meet 4.5:1 contrast", ratio >= 4.5)
         }
-        rightName.performScrollTo().assertTextContains(mixed)
-        right.performScrollTo().assertTextContains("Pictures/AuditRight/")
+        hideIme()
+        rightName.performScrollTo().assertIsDisplayed().assertTextContains(mixed)
+        right.performScrollTo().assertIsDisplayed().assertTextContains("Pictures/AuditRight/")
         hideIme()
         compose.onNodeWithTag("pairEditorLeftPicker").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithTag("folderPickerSearch").performTextReplacement("Audit")
         compose.onNodeWithTag("folderPickerPath:" + chosen).assertIsDisplayed().performClick()
-        left.performScrollTo().assertTextContains(chosen)
-        leftName.performScrollTo().performTouchInput { click(center) }
-        leftName.assertIsFocused().assertIsDisplayed()
         hideIme()
-        rightName.performScrollTo().assertTextContains(mixed)
+        left.performScrollTo().assertIsDisplayed().assertTextContains(chosen)
+        leftName.performScrollTo().performTouchInput { click(center) }
+        leftName.assertIsFocused()
+        hideIme()
+        leftName.performScrollTo().assertIsDisplayed()
+        rightName.performScrollTo().assertIsDisplayed().assertTextContains(mixed)
         right.performScrollTo().assertTextContains("Pictures/AuditRight/")
         hideIme()
         save.assertIsDisplayed().assertIsEnabled().assertTextContains("Save pair")
@@ -307,6 +344,14 @@ class PairEditorDeviceTest {
         Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPACT_EDITOR_PASS font=2.0 width_dp=320 height_dp=400 " +
             "error_associated=true mixed_retained=true picker_return=true refocused=true ime_visible=" +
             imeShown + " focused_bounds=" + focusedBounds + " saves=0")
+        } catch (failure: Throwable) {
+            runCatching { geometry("failure") }
+            runCatching {
+                device.executeShellCommand("mkdir -p /data/local/tmp/SwipePhotoCleanerM07")
+                device.executeShellCommand("screencap -p /data/local/tmp/SwipePhotoCleanerM07/audit-editor-failure.png")
+            }
+            throw failure
+        }
     }
 
     @Test fun newPairCannotRemoveAnything() {
