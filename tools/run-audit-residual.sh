@@ -139,9 +139,19 @@ run_method() {
 }
 if [[ "$lane" == audit-accessibility ]]; then
     failed=0
+    # The approved source delta changes the editor's layout and validation.
+    # Re-run only the directly affected ordinary/compact regression methods.
+    run_method "$app.ui.PairEditorDeviceTest" removalWarnsAboutSavedPendingDestinationsAndRequiresConfirmation spc_editor_normal_remove || failed=1
+    run_method "$app.ui.PairEditorDeviceTest" temporarilyUnmountedEditorRetainsExactDraftButExplicitExitClearsIt spc_editor_normal_draft || failed=1
+    run_method "$app.ui.PairEditorDeviceTest" newPairCannotRemoveAnything spc_editor_normal_new || failed=1
+    run_method "$app.data.MediaStoreDeviceTest" pairEditorUiPreservesQueuedOldDestinationAcrossRestart spc_editor_normal_save || failed=1
+    run_method "$app.ui.PairEditorDeviceTest" newPairCannotRemoveAnything spc_audit_compact_editor || failed=1
+    for theme in LIGHT DARK; do
+        [[ "$(grep -c "AUDIT_EDITOR_CONTRAST theme=$theme " "$out/spc_audit_compact_editor.log" || true)" == 1 ]] || failed=1
+    done
+    [[ "$(grep -c 'AUDIT_COMPACT_EDITOR_PASS font=2.0 width_dp=320 height_dp=400 ' "$out/spc_audit_compact_editor.log" || true)" == 1 ]] || failed=1
     run_method "$app.ui.PairEditorDeviceTest" newPairCannotRemoveAnything spc_audit_alias_owner || failed=1
-    [[ "$(grep -c 'AUDIT_ALIAS_OWNER_OBSERVED ' "$out/spc_audit_alias_owner.log" || true)" == 1 ]] || failed=1
-    [[ "$(grep -c 'AUDIT_ALIAS_OWNER_COMPLETE ' "$out/spc_audit_alias_owner.log" || true)" == 1 ]] || failed=1
+    [[ "$(grep -c 'AUDIT_ALIAS_OWNER_COMPLETE both_sides=true boundary_200_201=true name_error=true valid_path_clear=true simultaneous=true duplicate=true corrected=true unrelated_retained=true saves=0' "$out/spc_audit_alias_owner.log" || true)" == 1 ]] || failed=1
     old_font="$(adb shell settings get system font_scale | tr -d '\r')"
     [[ "$old_font" == null || "$old_font" =~ ^[0-9]+([.][0-9]+)?$ ]]
     font_changed=1
@@ -149,9 +159,9 @@ if [[ "$lane" == audit-accessibility ]]; then
     [[ "$(adb shell settings get system font_scale | tr -d '\r')" == 2.0 ]]
     run_method "$app.data.MediaStoreDeviceTest" pairEditorUiPreservesQueuedOldDestinationAcrossRestart spc_audit_landscape_editor || failed=1
     [[ "$(grep -c 'AUDIT_LANDSCAPE_EDITOR_OBSERVED stage=visible ' "$out/spc_audit_landscape_editor.log" || true)" == 1 ]] || failed=1
-    [[ "$(grep -c 'AUDIT_LANDSCAPE_EDITOR_COMPLETE ' "$out/spc_audit_landscape_editor.log" || true)" == 1 ]] || failed=1
+    [[ "$(grep -c 'AUDIT_LANDSCAPE_EDITOR_COMPLETE visible_usable=true recovered=true footer_reachable=true other_field_reachable=true no_save=true queue_unchanged=true' "$out/spc_audit_landscape_editor.log" || true)" == 1 ]] || failed=1
     test "$failed" = 0
-    echo "AUDIT_RESIDUAL_EDITOR_DIAGNOSTICS_COMPLETE methods=2"
+    echo "AUDIT_RESIDUAL_EDITOR_CORRECTIONS_COMPLETE methods=7"
 elif [[ "$lane" == audit-performance ]]; then
     run_method "$app.data.MediaPerformanceDeviceTest" boundedProviderScanThumbnailAndVerifiedMoveCosts spc_audit_large_photo
     [[ "$(grep -c 'AUDIT_RESOURCE_CYCLES_PASS cycles=24 warmup=2 still=26 original=26 digests=26 ' "$out/spc_audit_large_photo.log" || true)" == 1 ]]

@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2027-01-01 — approved G-UX-05 and G-UX-06 editor corrections
+
+The owner approved both DE findings: invalid names and paths each retain their own error semantics and visual error state; keep the existing footer message order and Save guard. In short available height after insets, scroll the same header, form, validation and Save together; keep the focused input reachable above the keyboard and preserve ordinary-height pinned header/footer and the existing draft, switches and actions. [Approved layout concept 04](audit-mockups/04-G-UX-06-landscape-editor-ime.svg) is schematic, not implementation evidence. Native validation and actual visual review remain mandatory.
+
 ## 2026-12-31 — approved G-UX-04 checkbox semantics
 
 Keep all existing checkbox visuals, touch targets, enabled and checked state, adjacent text, distinct folder disclosure/ranking controls and explicit last-copy acknowledgement. Add an accessible name to each existing actionable node: Compare selection, last-copy warning, folder priority and keep-copy. Distinguish files/folders by existing name/path/volume without exposing anything beyond the app's local UI. No visible copy/layout change; no mockup required. Native and actual visual verification remain required.

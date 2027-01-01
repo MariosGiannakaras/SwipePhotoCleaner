@@ -86,6 +86,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Check
@@ -662,109 +665,129 @@ fun PairEditorScreen(
     val sameDestination = l != null && r != null && FolderRules.sameDirectory(l, r)
     val resolved = FolderRules.resolveDestinations(left, right)
     val singleDraft = resolved?.let { FolderRules.sameDirectory(it.first, it.second) } == true
-    val leftError = when {
+    val leftPathError = when {
         left.isNotBlank() && l == null -> "Use a valid relative folder path."
-        l != null && !com.marios.swipephotocleaner.data.OrganizerConfig.validPath(l) -> "Folder path must be at most 1024 characters."
-        !com.marios.swipephotocleaner.data.OrganizerConfig.validAliasDraft(leftDraft) -> "Folder name must be at most 200 characters."
+        l != null && !OrganizerConfig.validPath(l) -> "Folder path must be at most 1024 characters."
         else -> null
     }
-    val rightError = when {
+    val rightPathInputError = when {
         right.isNotBlank() && r == null -> "Use a valid relative folder path."
-        r != null && !com.marios.swipephotocleaner.data.OrganizerConfig.validPath(r) -> "Folder path must be at most 1024 characters."
-        !com.marios.swipephotocleaner.data.OrganizerConfig.validAliasDraft(rightDraft) -> "Folder name must be at most 200 characters."
-        sameDestination -> "Choose a different folder for the right swipe."
+        r != null && !OrganizerConfig.validPath(r) -> "Folder path must be at most 1024 characters."
         else -> null
     }
+    val leftNameError = if (!OrganizerConfig.validAliasDraft(leftDraft))
+        "Folder name must be at most 200 characters." else null
+    val rightNameError = if (!OrganizerConfig.validAliasDraft(rightDraft))
+        "Folder name must be at most 200 characters." else null
+    val duplicateError = if (sameDestination) "Choose a different folder for the right swipe." else null
+    val rightPathError = rightPathInputError ?: duplicateError
+    // Keep the existing footer message precedence and Save guard; only the
+    // individual field's error state/semantics have independent ownership.
+    val leftError = leftPathError ?: leftNameError
+    val rightError = rightPathInputError ?: rightNameError ?: duplicateError
     val canSave = !saving && resolved != null && leftError == null && rightError == null
     val covers = remember(l, r, pending, photos) {
         destinationPreviews(listOfNotNull(l, r).toSet(), pending, photos)
     }
-    Column(Modifier.fillMaxSize().imePadding().semantics { testTagsAsResourceId = true }) {
-        Header(when {
-            pair == null -> "New setup"
-            savedSingle -> "Edit single"
-            else -> "Edit pair"
-        }, ::closeEditor)
-        Column(
-            Modifier.weight(1f).fillMaxWidth().testTag("pairEditorForm")
-                .verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (showSecondEditor) TextButton(enabled = !saving, onClick = {
-                val oldLeft = left; left = right; right = oldLeft
-                val oldDraft = leftDraft; leftDraft = rightDraft; rightDraft = oldDraft
-                val oldFlag = showLeft; showLeft = showRight; showRight = oldFlag
-            }) {
-                Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Swap left and right")
+    val formScroll = rememberScrollState()
+    val shortScroll = rememberScrollState()
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding().semantics { testTagsAsResourceId = true }) {
+        // Use the post-inset viewport, not orientation or device identity.
+        // On very short windows the header and footer must not consume the
+        // entire body. Keep one stable composition and one active scroll
+        // container so fields/drafts and focus survive the IME transition.
+        val fontScale = LocalDensity.current.fontScale
+        val shortHeight = maxHeight < 240.dp * (fontScale / 1.5f).coerceIn(1f, 4f / 3f)
+        Column(Modifier.fillMaxSize().then(if (shortHeight)
+            Modifier.testTag("pairEditorForm").verticalScroll(shortScroll) else Modifier)) {
+            Header(when {
+                pair == null -> "New setup"
+                savedSingle -> "Edit single"
+                else -> "Edit pair"
+            }, ::closeEditor)
+            Column(
+                Modifier.fillMaxWidth().then(if (shortHeight) Modifier else
+                    Modifier.weight(1f).testTag("pairEditorForm").verticalScroll(formScroll)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (showSecondEditor) TextButton(enabled = !saving, onClick = {
+                    val oldLeft = left; left = right; right = oldLeft
+                    val oldDraft = leftDraft; leftDraft = rightDraft; rightDraft = oldDraft
+                    val oldFlag = showLeft; showLeft = showRight; showRight = oldFlag
+                }) {
+                    Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Swap left and right")
+                }
+                if (l != null && r != null && !sameDestination &&
+                    (FolderRules.isWithin(l, r) || FolderRules.isWithin(r, l))) Text(
+                    "Destinations overlap as parent and child. Check which source folders are visible.",
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                PairDestinationEditor("Left", left, l, leftDraft, { leftDraft = it },
+                    { updatePath("left", it) }, { openPicker("left") },
+                    aliases, l?.let { covers[it] }, leftPathError, leftNameError, showLeft,
+                    { showLeft = it }, exclusions, saving, bothSwipes = singleDraft && l != null,
+                    shortHeight = shortHeight)
+                if (showSecondEditor) {
+                    PairDestinationEditor("Right", right, r, rightDraft, { rightDraft = it },
+                        { updatePath("right", it) }, { openPicker("right") },
+                        aliases, r?.let { covers[it] }, rightPathError, rightNameError, showRight,
+                        { showRight = it }, exclusions, saving, bothSwipes = singleDraft && r != null,
+                        shortHeight = shortHeight)
+                } else TextButton(enabled = !saving, onClick = { showSecondEditor = true },
+                    modifier = Modifier.align(Alignment.CenterHorizontally).testTag("pairEditorAddSecond")) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add second folder")
+                }
+                Text("Swipe exclusions override source selection. Pending photos keep their original destinations.",
+                    style = MaterialTheme.typography.bodySmall)
+                if (pair != null) TextButton(
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        keyboard?.hide()
+                        confirmedLeft = pending.count { it.target == "folder" && it.destinationPath == pair.leftPath }
+                        confirmedRight = if (savedSingle) 0 else pending.count {
+                            it.target == "folder" && it.destinationPath == pair.rightPath
+                        }
+                        confirmRemoval = pair
+                    },
+                    enabled = !saving && !removalBlocked,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).testTag("pairEditorRemove"),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Icon(Icons.Default.Delete, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(if (savedSingle) "Remove single" else "Remove pair") }
             }
-            if (l != null && r != null && !sameDestination &&
-                (FolderRules.isWithin(l, r) || FolderRules.isWithin(r, l))) Text(
-                "Destinations overlap as parent and child. Check which source folders are visible.",
-                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            PairDestinationEditor("Left", left, l, leftDraft, { leftDraft = it },
-                { updatePath("left", it) }, { openPicker("left") },
-                aliases, l?.let { covers[it] }, leftError, showLeft,
-                { showLeft = it }, exclusions, saving, bothSwipes = singleDraft && l != null)
-            if (showSecondEditor) {
-                PairDestinationEditor("Right", right, r, rightDraft, { rightDraft = it },
-                    { updatePath("right", it) }, { openPicker("right") },
-                    aliases, r?.let { covers[it] }, rightError, showRight,
-                    { showRight = it }, exclusions, saving, bothSwipes = singleDraft && r != null)
-            } else TextButton(enabled = !saving, onClick = { showSecondEditor = true },
-                modifier = Modifier.align(Alignment.CenterHorizontally).testTag("pairEditorAddSecond")) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Add second folder")
+            // Keep validation visible beside the disabled Save action even when
+            // the corresponding field is below the fold or has a long path.
+            (leftError ?: rightError)?.let { message ->
+                Text(message, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("pairEditorValidation"),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
-            Text("Swipe exclusions override source selection. Pending photos keep their original destinations.",
-                style = MaterialTheme.typography.bodySmall)
-            if (pair != null) TextButton(
+            if (singleDraft) Text("Both swipes move to this folder.",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("pairEditorSingleHint"), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary)
+            val saveLabel = when {
+                saving -> "Saving…"
+                singleDraft -> "Save single"
+                resolved != null -> "Save pair"
+                else -> "Save"
+            }
+            val savePress = remember { MutableInteractionSource() }
+            Button(
+                interactionSource = savePress,
                 onClick = {
                     focusManager.clearFocus(force = true)
                     keyboard?.hide()
-                    confirmedLeft = pending.count { it.target == "folder" && it.destinationPath == pair.leftPath }
-                    confirmedRight = if (savedSingle) 0 else pending.count {
-                        it.target == "folder" && it.destinationPath == pair.rightPath
-                    }
-                    confirmRemoval = pair
+                    onSave(left, right, showLeft, showRight, leftDraft, rightDraft)
                 },
-                enabled = !saving && !removalBlocked,
-                modifier = Modifier.align(Alignment.CenterHorizontally).testTag("pairEditorRemove"),
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            ) { Icon(Icons.Default.Delete, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(if (savedSingle) "Remove single" else "Remove pair") }
+                enabled = canSave,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("pairEditorSave")
+                    .semantics { contentDescription = saveLabel }
+                    .organizerPressScale(savePress, enabled = canSave)
+            ) { Text(saveLabel) }
         }
-        // Keep validation visible beside the disabled Save action even when
-        // the corresponding field is below the fold or has a long path.
-        (leftError ?: rightError)?.let { message ->
-            Text(message, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                .testTag("pairEditorValidation"),
-                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
-        if (singleDraft) Text("Both swipes move to this folder.",
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                .testTag("pairEditorSingleHint"), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary)
-        val saveLabel = when {
-            saving -> "Saving…"
-            singleDraft -> "Save single"
-            resolved != null -> "Save pair"
-            else -> "Save"
-        }
-        val savePress = remember { MutableInteractionSource() }
-        Button(
-            interactionSource = savePress,
-            onClick = {
-                focusManager.clearFocus(force = true)
-                keyboard?.hide()
-                onSave(left, right, showLeft, showRight, leftDraft, rightDraft)
-            },
-            enabled = canSave,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("pairEditorSave")
-                .semantics { contentDescription = saveLabel }
-                .organizerPressScale(savePress, enabled = canSave)
-        ) { Text(saveLabel) }
     }
     if (discardDraft) AlertDialog(onDismissRequest = { discardDraft = false },
         title = { Text("Discard unsaved changes?") },
@@ -808,12 +831,29 @@ fun PairEditorScreen(
     }
 }
 
+/** Re-request visibility only when the focused field enters the short
+ * viewport or receives focus there. Compose handles ordinary text scrolling. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun pairEditorFieldVisibility(shortHeight: Boolean): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(shortHeight, focused) {
+        if (shortHeight && focused) {
+            withFrameNanos { }
+            requester.bringIntoView()
+        }
+    }
+    return Modifier.bringIntoViewRequester(requester).onFocusChanged { focused = it.hasFocus }
+}
+
 @Composable
 private fun PairDestinationEditor(
     side: String, path: String, normalized: String?, aliasDraft: String?, onAlias: (String) -> Unit,
     onPath: (String) -> Unit, onPicker: () -> Unit, aliases: Map<String, String>, cover: GalleryPhoto?,
-    pathError: String?, showSource: Boolean, onSource: (Boolean) -> Unit,
-    exclusions: Map<String, Boolean>, saving: Boolean, bothSwipes: Boolean = false
+    pathError: String?, nameError: String?, showSource: Boolean, onSource: (Boolean) -> Unit,
+    exclusions: Map<String, Boolean>, saving: Boolean, bothSwipes: Boolean = false,
+    shortHeight: Boolean = false
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -825,8 +865,10 @@ private fun PairDestinationEditor(
                 Column(Modifier.weight(1f)) {
                     OutlinedTextField(aliasDraft ?: normalized?.let { folderDisplayName(it, aliases) }.orEmpty(),
                         onAlias, enabled = !saving && normalized != null, singleLine = true,
-                        label = { Text("Folder name") },
-                        modifier = Modifier.fillMaxWidth().testTag("pairEditor${side}Name"))
+                        label = { Text("Folder name") }, isError = nameError != null,
+                        modifier = Modifier.fillMaxWidth().testTag("pairEditor${side}Name")
+                            .then(pairEditorFieldVisibility(shortHeight))
+                            .semantics { if (nameError != null) error(nameError) })
                     Text(if (bothSwipes) "Both swipes" else "$side swipe", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -835,6 +877,7 @@ private fun PairDestinationEditor(
                 FolderTreeThumbnail(cover, 44.dp)
                 OutlinedTextField(path, onPath, enabled = !saving, modifier = Modifier.weight(1f)
                     .testTag("pairEditor${side}Path")
+                    .then(pairEditorFieldVisibility(shortHeight))
                     .semantics { if (pathError != null) error(pathError) },
                     label = { Text("Destination path") }, isError = pathError != null,
                     trailingIcon = {

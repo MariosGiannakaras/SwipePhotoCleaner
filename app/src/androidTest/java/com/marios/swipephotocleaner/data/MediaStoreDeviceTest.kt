@@ -3499,6 +3499,12 @@ class MediaStoreDeviceTest {
                     val (usable, inset) = observe("visible")
                     assertTrue("Actual IME inset required", inset > 0)
                     captureVisualEvidence("audit-landscape-editor-ime", awaitIdle = false)
+                    assertTrue("Actual landscape IME must leave the focused destination visible", usable)
+                    // The entire short form must scroll, including the footer.
+                    pairEditorControl(device, By.res("pairEditorValidation")
+                        .text("Use a valid relative folder path."), "Short-window validation")
+                    pairEditorControl(device, By.res("pairEditorSave").enabled(false), "Short-window disabled Save")
+                    pairEditorControl(device, By.res("pairEditorRightPath").text(pair.rightPath), "Short-window other path")
                     settleEditorInput(scenario, device)
                     val recovered = pairEditorControl(device, By.res("pairEditorLeftPath").text(invalid), "Restored invalid field")
                     assertFalse(recovered.visibleBounds.isEmpty)
@@ -3509,7 +3515,7 @@ class MediaStoreDeviceTest {
                     observe("restored")
                     assertEquals(saved, dao.pairFor(pairId))
                     assertEquals(queue, dao.allPending().toSet())
-                    Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_EDITOR_COMPLETE visible_usable=$usable recovered=true no_save=true queue_unchanged=true")
+                    Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_EDITOR_COMPLETE visible_usable=$usable recovered=true footer_reachable=true other_field_reachable=true no_save=true queue_unchanged=true")
                 } catch (failure: Throwable) {
                     runCatching { observe("failure") }
                     runCatching { captureVisualEvidence("audit-landscape-editor-ime", awaitIdle = false) }

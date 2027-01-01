@@ -354,8 +354,8 @@ class PairEditorDeviceTest {
         }
     }
 
-    /** Observe the actual owning field of an overlong alias error. The
-     * known valid destination and unrelated name must not be changed. */
+    /** G-UX-05 regression: separate name/path owners on both sides,
+     * exact boundaries, footer precedence and no incidental Save. */
     private fun auditAliasErrorOwner() {
         val pair = FolderPair(42, "Pictures/AuditLeft/", "Pictures/AuditRight/")
         var saves = 0
@@ -367,41 +367,73 @@ class PairEditorDeviceTest {
                     onSave = { _, _, _, _, _, _ -> saves++ }, onBack = {})
             }
         }
-        val name = compose.onNodeWithTag("pairEditorLeftName")
-        val path = compose.onNodeWithTag("pairEditorLeftPath")
-        val other = compose.onNodeWithTag("pairEditorRightName")
-        val otherPath = compose.onNodeWithTag("pairEditorRightPath")
+        val leftName = compose.onNodeWithTag("pairEditorLeftName")
+        val leftPath = compose.onNodeWithTag("pairEditorLeftPath")
+        val rightName = compose.onNodeWithTag("pairEditorRightName")
+        val rightPath = compose.onNodeWithTag("pairEditorRightPath")
         val save = compose.onNodeWithTag("pairEditorSave")
-        val invalid = "A".repeat(201)
-        val message = "Folder name must be at most 200 characters."
-        fun hideIme() {
+        val footer = compose.onNodeWithTag("pairEditorValidation")
+        val nameMessage = "Folder name must be at most 200 characters."
+        val pathMessage = "Use a valid relative folder path."
+        val duplicateMessage = "Choose a different folder for the right swipe."
+        fun set(node: SemanticsNodeInteraction, value: String) {
+            node.performScrollTo().assertIsDisplayed().performTextReplacement(value)
             compose.runOnIdle { editorView.windowInsetsController?.hide(WindowInsets.Type.ime()) }
             compose.waitUntil(8_000L) { compose.runOnIdle {
                 editorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false
             } }
+            node.performScrollTo().assertIsDisplayed().assertTextContains(value)
         }
-        other.performScrollTo().performTextReplacement("Unchanged right")
-        hideIme()
-        name.performScrollTo().performTextReplacement(invalid)
-        hideIme()
-        name.performScrollTo().assertIsDisplayed().assertTextContains(invalid)
-        val nameError = name.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
-        path.performScrollTo().assertIsDisplayed().assertTextContains(pair.leftPath)
-        val pathError = path.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
-        save.assertIsNotEnabled()
-        compose.onNodeWithTag("pairEditorValidation").assertIsDisplayed().assertTextContains(message)
-        Log.i("SPC_AUDIT_A11Y", "AUDIT_ALIAS_OWNER_OBSERVED name_error=" + (nameError == message) +
-            " path_error=" + (pathError == message) + " valid_path=true invalid_length=201 save_disabled=true")
-        name.performScrollTo().performTextReplacement("Corrected left")
-        hideIme()
-        assertNull(name.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error))
-        path.performScrollTo().assertTextContains(pair.leftPath)
-        assertNull(path.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error))
-        other.performScrollTo().assertTextContains("Unchanged right")
-        otherPath.performScrollTo().assertTextContains(pair.rightPath)
+        fun error(node: SemanticsNodeInteraction, expected: String?) {
+            node.performScrollTo().assertIsDisplayed()
+            assertEquals(expected, node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error))
+        }
+        fun disabled(message: String) {
+            save.assertIsNotEnabled()
+            footer.assertIsDisplayed().assertTextContains(message)
+        }
+        set(rightName, "Unchanged right")
+        for (name in listOf(leftName, rightName)) {
+            val path = if (name === leftName) leftPath else rightPath
+            val original = if (name === leftName) pair.leftPath else pair.rightPath
+            set(name, "A".repeat(200))
+            error(name, null); error(path, null); save.assertIsEnabled()
+            set(name, "A".repeat(201))
+            error(name, nameMessage); error(path, null)
+            path.assertTextContains(original)
+            disabled(nameMessage)
+            set(name, if (name === leftName) "Corrected left" else "Unchanged right")
+            error(name, null); error(path, null); save.assertIsEnabled()
+        }
+        // Independent simultaneous errors, left alias and right path.
+        set(leftName, "A".repeat(201))
+        set(rightPath, "/invalid/")
+        error(leftName, nameMessage); error(leftPath, null)
+        error(rightPath, pathMessage); error(rightName, null)
+        disabled(nameMessage)
+        set(leftName, "Corrected left")
+        disabled(pathMessage)
+        set(rightPath, pair.leftPath)
+        error(rightPath, duplicateMessage); error(rightName, null)
+        disabled(duplicateMessage)
+        // The name can be invalid even while the right path is duplicate.
+        set(rightName, "B".repeat(201))
+        error(rightName, nameMessage); error(rightPath, duplicateMessage)
+        disabled(nameMessage)
+        set(rightName, "Corrected right")
+        disabled(duplicateMessage)
+        set(rightPath, pair.rightPath)
+        set(rightName, "Unchanged right")
+        error(leftName, null); error(leftPath, null)
+        error(rightName, null); error(rightPath, null)
+        leftName.performScrollTo().assertTextContains("Corrected left")
+        rightName.performScrollTo().assertTextContains("Unchanged right")
+        leftPath.performScrollTo().assertTextContains(pair.leftPath)
+        rightPath.performScrollTo().assertTextContains(pair.rightPath)
         save.assertIsEnabled()
         compose.runOnIdle { assertEquals(0, saves) }
-        Log.i("SPC_AUDIT_A11Y", "AUDIT_ALIAS_OWNER_COMPLETE corrected=true unrelated_retained=true saves=0")
+        Log.i("SPC_AUDIT_A11Y", "AUDIT_ALIAS_OWNER_COMPLETE both_sides=true boundary_200_201=true " +
+            "name_error=true valid_path_clear=true simultaneous=true duplicate=true corrected=true unrelated_retained=true saves=0")
     }
 
     @Test fun newPairCannotRemoveAnything() {
