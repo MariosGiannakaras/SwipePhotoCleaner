@@ -37,7 +37,6 @@ class DriverTest(unittest.TestCase):
         integrated, targeted, residual, source = arrays
         self.assertEqual(residual, [
             {'lane': 'audit-accessibility', 'viewport_profile': 'none'},
-            {'lane': 'audit-performance', 'viewport_profile': 'none'},
         ])
         self.assertIn("github.ref == 'refs/heads/ci-audit-residual' && fromJSON(", matrix)
         self.assertIn("(github.ref == 'refs/heads/ci-audit-residual' && matrix.lane == 'connected')", workflow)

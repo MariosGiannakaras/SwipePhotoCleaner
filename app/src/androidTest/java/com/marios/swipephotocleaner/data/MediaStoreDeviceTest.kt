@@ -8316,14 +8316,14 @@ class MediaStoreDeviceTest {
                     requireNotNull(device.wait(Until.findObject(By.res("reviewSelectionCount")
                         .text("1 selected")), 15_000))
                     awaitReviewExecute(device, isTrash = false, count = 1)
-                    captureVisualEvidence("audit-review-2x-selected")
+                    captureVisualEvidence("audit-review-large-selected")
                     clickReviewExecute(device, isTrash = false, count = 1)
                     requireNotNull(device.wait(Until.findObject(By.text("Move photos?")), 15_000))
                     awaitNativeAction(device, "reviewConfirmContinue", "Continue",
                         enabled = true, minTargetDp = 48)
                     val cancelPoint = awaitNativeAction(device, "reviewConfirmCancel", "Cancel",
                         enabled = true, minTargetDp = 48)
-                    captureVisualEvidence("audit-review-2x-consent")
+                    captureVisualEvidence("audit-review-large-consent")
                     assertTrue(device.click(cancelPoint.first, cancelPoint.second))
                     awaitReviewExecute(device, isTrash = false, count = 1)
                     assertEquals(pendingEntry, dao.pendingFor(uri.toString()))

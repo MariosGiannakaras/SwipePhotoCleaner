@@ -91,6 +91,7 @@ run_method() {
         spc_audit_compact_editor) screen=audit-editor-failure ;;
         spc_audit_landscape_editor) screen=audit-landscape-editor-ime ;;
         spc_editor_normal_save) screen=pair-editor-fields-diagnostic ;;
+        spc_audit_compare_2x) screen=audit-compare-large-failure ;;
     esac
     if [[ -n "$screen" ]]; then
         adb shell rm -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png" || return 1
@@ -110,7 +111,7 @@ run_method() {
     # Retain exact bounded synthetic observation lines even on a failed method.
     adb logcat -d -v brief -s SPC_AUDIT_A11Y:I SPC_A05_PERF:I SPC_AUDIT_TIMEOUT:I SPC_BATCH_NOTIFICATION:I SPC_M07_GESTURE:I ActivityManager:I '*:S' |
         tr -d '\r' > "$out/$flag.log" || return 1
-    grep -E 'AUDIT_(DENSE_ANALYSIS_OBSERVED|DENSE_ANALYSIS_PASS|REVIEW_2X_PASS|COMPARE_2X_PASS|PHOTO_CONTRAST|PHOTO_CONTRAST_COMPLETE|LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|ALIAS_OWNER_OBSERVED|ALIAS_OWNER_COMPLETE|LANDSCAPE_EDITOR_OBSERVED|LANDSCAPE_EDITOR_COMPLETE|LANDSCAPE_IME_NOTICE|LANDSCAPE_SCROLL|EDITOR_PATH|EDITOR_PATH_AFTER_TEXT|EDITOR_PATH_FAILURE|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 80 || true
+    grep -E 'AUDIT_(DENSE_ANALYSIS_OBSERVED|DENSE_ANALYSIS_PASS|REVIEW_2X_PASS|COMPARE_2X_PASS|COMPARE_2X_STAGE|PHOTO_CONTRAST|PHOTO_CONTRAST_COMPLETE|LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|ALIAS_OWNER_OBSERVED|ALIAS_OWNER_COMPLETE|LANDSCAPE_EDITOR_OBSERVED|LANDSCAPE_EDITOR_COMPLETE|LANDSCAPE_IME_NOTICE|LANDSCAPE_SCROLL|EDITOR_PATH|EDITOR_PATH_AFTER_TEXT|EDITOR_PATH_FAILURE|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 80 || true
     # Retain exactly one bounded synthetic failure image from each failed
     # method. No screenshot is a substitute for the instrumentation oracle.
     if [[ -n "$screen" ]] && adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png"; then
@@ -159,14 +160,14 @@ if [[ "$lane" == audit-accessibility ]]; then
     font_changed=1
     adb shell settings put system font_scale 2.0
     [[ "$(adb shell settings get system font_scale | tr -d '\r')" == 2.0 ]]
-    for visual in audit-review-2x-selected audit-review-2x-consent audit-compare-2x-actions; do
+    for visual in audit-review-large-selected audit-review-large-consent audit-compare-large-actions; do
         adb shell rm -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"
     done
     run_method "$app.data.MediaStoreDeviceTest" actualReviewPreviewSelectionAndCancelledBatchKeepsOriginalImage spc_audit_review_2x || failed=1
     [[ "$(grep -c 'AUDIT_REVIEW_2X_PASS font=2.0 selected=1 select_all=true consent_controls=true cancel=true original_unchanged=true queue_unchanged=true' "$out/spc_audit_review_2x.log" || true)" == 1 ]] || failed=1
     run_method "$app.data.SimilarityDeviceTest" bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia spc_audit_compare_2x || failed=1
     [[ "$(grep -c 'AUDIT_COMPARE_2X_PASS font=2.0 selected=3 exact_checkbox=true confirm_cancel=true retained=true originals_unchanged=true queue_unchanged=true' "$out/spc_audit_compare_2x.log" || true)" == 1 ]] || failed=1
-    for visual in audit-review-2x-selected audit-review-2x-consent audit-compare-2x-actions; do
+    for visual in audit-review-large-selected audit-review-large-consent audit-compare-large-actions; do
         if adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"; then
             timeout 15s adb pull "/data/local/tmp/SwipePhotoCleanerM07/$visual.png" "$out/$visual.png" >/dev/null &&
                 python3 -c 'import sys; sys.path.insert(0,"tools"); from pathlib import Path; from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES; p=Path(sys.argv[1]); assert 100 < p.stat().st_size <= MAX_COMPACT_SOURCE_BYTES; emit_compact(sys.argv[2],p.read_bytes(),focused=True)' "$out/$visual.png" "${visual^^}" || failed=1

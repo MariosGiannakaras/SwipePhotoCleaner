@@ -226,6 +226,10 @@ class SimilarityDeviceTest {
             val photos = settledPhotos()
             assertEquals(5, photos.size)
             assertEquals(setOf(a1, a2, unique), burstGroups(photos).single().photos.map { it.uri }.toSet())
+            if (auditCompare2x()) {
+                verifyCompareLargeText(context, photos, owned)
+                return
+            }
             val progress = mutableListOf<DuplicateScanProgress>()
             val result = scanDuplicateFolders(context, photos) { progress += it }
             val candidates = photos.filter { it.sizeKnown && it.size > 0 }
@@ -743,12 +747,8 @@ class SimilarityDeviceTest {
                         return@use
                     }
                 }
-                if (auditCompare2x()) scenario.onActivity {
-                    assertEquals(2f, it.resources.configuration.fontScale, .01f)
-                }
                 openUnifiedCompareScope(device, sourceKeys)
-                if (auditCompare2x()) verifyCompare2xStart(scenario, device, allUris)
-                else verifyIndependentCompareTools(scenario, device, allUris, burstUris, ::duplicateInventory, ::capture) {
+                verifyIndependentCompareTools(scenario, device, allUris, burstUris, ::duplicateInventory, ::capture) {
                     assertEquals(before, dao.allPending().toSet())
                     originals.forEach { (uri, bytes) ->
                         assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() })
@@ -816,16 +816,7 @@ class SimilarityDeviceTest {
                     assertAuditCheckbox("comparison", tag, label, true)
                     android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_CHECKBOX_VERIFIED context=comparison toggles=2 disabled=true")
                 }
-                capture(if (auditCompare2x()) "audit-compare-2x-actions" else "comparison-group-actions")
-                if (auditCompare2x()) {
-                    verifyCompare2xCancel(scenario, device, retainedAnalysis, retainedGeneration) {
-                        assertEquals(before, dao.allPending().toSet())
-                        originals.forEach { (uri, bytes) ->
-                            assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() })
-                        }
-                    }
-                    return@use
-                }
+                capture("comparison-group-actions")
                 tap("comparisonSelectEligible", "Deselect all")
                 awaitNativeAction(device, "confirmComparisonDecision", "Confirm 0", enabled = false)
                 tap("comparisonCancelDecision", "Cancel")
@@ -2783,7 +2774,7 @@ class SimilarityDeviceTest {
             auditDenseDateApproval()
             return@runBlocking
         }
-        if (auditCheckboxProbe() || auditBurstProbe()) {
+        if (auditCheckboxProbe() || auditBurstProbe() || auditCompare2x()) {
             // The isolated methods skip the ordinary preceding tests. Own
             // their disposable prerequisites explicitly instead of depending
             // on a previous test granting original/notification access.
@@ -4141,40 +4132,115 @@ class SimilarityDeviceTest {
         requireNotNull(device.wait(Until.findObject(By.text("1 album")), 15_000))
     }
 
-    private fun verifyCompare2xStart(scenario: ActivityScenario<MainActivity>, device: UiDevice,
-        allUris: Set<String>) {
-        startUnifiedCompare(device, requireExplicitStart = true)
-        requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 60_000))
-        scenario.onActivity { activity ->
-            val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession
-            val result = requireNotNull(session.combined.result)
-            assertEquals(allUris, result.snapshot.media.map { it.uri.toString() }.toSet())
-            assertEquals(ComparisonRequest.ALL, session.combinedRequest)
-        }
-    }
-
-    private suspend fun verifyCompare2xCancel(scenario: ActivityScenario<MainActivity>, device: UiDevice,
-        retainedAnalysis: ComparisonAnalysisResult, retainedGeneration: Long,
-        assertUnchanged: suspend () -> Unit) {
-        awaitNativeAction(device, "confirmComparisonDecision", "Confirm 3", enabled = true, minTargetDp = 48)
-        val cancelPoint = awaitNativeAction(device, "comparisonCancelDecision", "Cancel", enabled = true, minTargetDp = 48)
-        assertTrue(device.click(cancelPoint.first, cancelPoint.second))
-        requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 15_000))
-        assertUnchanged()
-        scenario.onActivity { activity ->
-            val scan = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined
-            assertSame(retainedAnalysis, scan.result)
-            assertEquals(retainedGeneration, scan.attemptGeneration)
-        }
-        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPARE_2X_PASS font=2.0 selected=3 " +
-            "exact_checkbox=true confirm_cancel=true retained=true originals_unchanged=true queue_unchanged=true")
-    }
-
     private fun auditCompare2x() =
         InstrumentationRegistry.getArguments().getString("spc_audit_compare_2x") == "true"
 
+    /** Isolate large-font modal journey from the large grouped-workflow
+     * coroutine; fixture setup and cleanup remain owned by its caller. */
+    private suspend fun verifyCompareLargeText(context: android.content.Context,
+        photos: List<GalleryPhoto>, originals: Map<Uri, ByteArray>) {
+        val dao = AppDatabase.get(context).dao()
+        val before = dao.allPending().toSet()
+        val allUris = photos.map { it.uri.toString() }.toSet()
+        val sourceKeys = photos.map { SortScope.folderKey(it.volume, it.path) }.toSet()
+        val burst = burstGroups(photos).single()
+        assertEquals(3, burst.photos.size)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun stage(name: String) {
+            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPARE_2X_STAGE $name")
+        }
+        fun tap(tag: String, label: String, minTargetDp: Int? = null) {
+            val (x,y) = awaitNativeAction(device, tag, label, enabled = true,
+                timeoutMs = 30_000, stableForMs = 300, minTargetDp = minTargetDp)
+            assertTrue(device.click(x,y))
+        }
+        fun capture(label: String) {
+            device.waitForIdle()
+            val dir = "/data/local/tmp/SwipePhotoCleanerM07"
+            device.executeShellCommand("mkdir -p $dir")
+            device.executeShellCommand("screencap -p $dir/$label.png")
+            assertTrue(device.executeShellCommand("ls -l $dir/$label.png").contains("$label.png"))
+        }
+        fun count(n: Int) {
+            requireNotNull(device.wait(Until.findObject(By.res("comparisonSelectedCount")
+                .text("$n selected")), 15_000))
+        }
+        stage("fixture_ready")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            try {
+                scenario.onActivity { assertEquals(2f, it.resources.configuration.fontScale, .01f) }
+                openUnifiedCompareScope(device, sourceKeys)
+                stage("scope_ready")
+                startUnifiedCompare(device, requireExplicitStart = true)
+                var retained: ComparisonAnalysisResult? = null
+                var generation = -1L
+                scenario.onActivity { activity ->
+                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession
+                    val result = requireNotNull(session.combined.result)
+                    assertEquals(allUris, result.snapshot.media.map { it.uri.toString() }.toSet())
+                    assertEquals(ComparisonRequest.ALL, session.combinedRequest)
+                    retained = result
+                    generation = session.combined.attemptGeneration
+                }
+                stage("result_ready")
+                tap("similarityCategory:BURST", "Burst shots (1)")
+                findVisibleListNode(device, "similarityResultsList",
+                    By.res("comparisonGroupActions:${burst.id}"), "Group Actions")
+                tap("comparisonGroupActions:${burst.id}", "Actions")
+                count(0)
+                awaitNativeAction(device, "confirmComparisonDecision", "Confirm 0", enabled = false)
+                stage("modal_ready")
+                val photo = burst.photos.first()
+                val tag = "comparisonDecision:${photo.uri}"
+                val label = "Select ${photo.name} · ${photo.path} · ${photo.volume}"
+                val locked = PendingDecision(photo.uri.toString(), null, "trash", photo.path,
+                    photo.volume, photo.name, photo.captureMs, photo.modifiedMs,
+                    sourceSize = photo.size, operationState = "quarantined",
+                    sourceGeneration = photo.generation, sourceVersion = photo.databaseVersion,
+                    sourceAddedGeneration = photo.addedGeneration)
+                assertNull(dao.pendingFor(locked.photoUri))
+                try {
+                    dao.savePending(locked)
+                    findVisibleListNode(device, "comparisonDecisionList", By.res(tag), "Unavailable comparison checkbox")
+                    assertAuditCheckbox("comparison-disabled", tag, label, false, enabled = false)
+                    awaitNativeAction(device, "confirmComparisonDecision", "Confirm 0", enabled = false)
+                    assertEquals(before + locked, dao.allPending().toSet())
+                } finally { dao.removePendingChunk(listOf(locked.photoUri)) }
+                assertEquals(before, dao.allPending().toSet())
+                assertAuditCheckbox("comparison-restored", tag, label, false)
+                tap("comparisonSelectEligible", "Select eligible")
+                count(3)
+                findVisibleListNode(device, "comparisonDecisionList", By.res(tag), "Comparison photo label")
+                assertAuditCheckbox("comparison", tag, label, true, perform = true)
+                count(2)
+                assertAuditCheckbox("comparison", tag, label, false, perform = true)
+                count(3)
+                assertAuditCheckbox("comparison", tag, label, true)
+                awaitNativeAction(device, "confirmComparisonDecision", "Confirm 3", enabled = true, minTargetDp = 48)
+                val cancel = awaitNativeAction(device, "comparisonCancelDecision", "Cancel", enabled = true, minTargetDp = 48)
+                capture("audit-compare-large-actions")
+                assertTrue(device.click(cancel.first, cancel.second))
+                requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 15_000))
+                assertEquals(before, dao.allPending().toSet())
+                originals.forEach { (uri, bytes) ->
+                    assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() })
+                }
+                scenario.onActivity { activity ->
+                    val scan = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined
+                    assertSame(retained, scan.result)
+                    assertEquals(generation, scan.attemptGeneration)
+                }
+                android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPARE_2X_PASS font=2.0 selected=3 " +
+                    "exact_checkbox=true confirm_cancel=true retained=true originals_unchanged=true queue_unchanged=true")
+            } catch (failure: Throwable) {
+                runCatching { capture("audit-compare-large-failure") }
+                throw failure
+            }
+        }
+    }
+
     private fun auditCheckboxProbe() =
-        InstrumentationRegistry.getArguments().getString("spc_audit_checkbox") == "true" || auditCompare2x()
+        InstrumentationRegistry.getArguments().getString("spc_audit_checkbox") == "true"
 
     private fun auditBurstProbe() =
         InstrumentationRegistry.getArguments().getString("spc_audit_burst") == "true"
