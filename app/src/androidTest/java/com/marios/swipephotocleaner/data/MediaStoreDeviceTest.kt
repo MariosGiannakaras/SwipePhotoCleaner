@@ -3539,20 +3539,26 @@ class MediaStoreDeviceTest {
                 // exact notice and its own keyboard-package button, never an
                 // app confirmation, and do not close or replace the keyboard.
                 fun acknowledgeKeyboardFontNotice() {
-                    val message = "Emoji and keyboard font size updated"
+                    // Both exact notice variants have been observed on the
+                    // same disposable guest configuration in DI and DJ.
+                    val message = java.util.regex.Pattern.compile(
+                        "^(Emoji and keyboard font size updated|Keyboard font size updated)$")
                     val imeId = android.provider.Settings.Secure.getString(
                         context.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
                     val imePackage = requireNotNull(imeId?.let {
                         android.content.ComponentName.unflattenFromString(it)?.packageName
                     }) { "Cannot identify active IME" }
                     val notice = By.pkg(imePackage).text(message)
-                    if (device.wait(Until.hasObject(notice), 2500) == true) {
+                    if (device.wait(Until.hasObject(notice), 5000) == true) {
+                        val notices = device.findObjects(notice)
+                        assertEquals("Unique exact keyboard notice", 1, notices.size)
+                        val actualNotice = notices.single().text
                         val buttons = device.findObjects(By.pkg(imePackage).text("OK"))
                         assertEquals("Unique keyboard notice acknowledgement", 1, buttons.size)
                         buttons.single().click()
                         assertTrue("Keyboard notice must be dismissed",
                             device.wait(Until.gone(notice), 8000) == true)
-                        Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_IME_NOTICE acknowledged=true package=$imePackage")
+                        Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_IME_NOTICE acknowledged=true package=$imePackage text=$actualNotice")
                     } else {
                         Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_IME_NOTICE acknowledged=false package=$imePackage")
                     }
@@ -3561,19 +3567,42 @@ class MediaStoreDeviceTest {
                 // scroll action. A 92px viewport needs many more steps than
                 // an ordinary editor. Each action targets a freshly read
                 // app scroll owner, never the keyboard or an unrelated list.
-                data class ShortEditorTarget(val bounds: Rect, val text: String?, val description: String?, val enabled: Boolean)
-                fun shortEditorNode(selector: BySelector, label: String): ShortEditorTarget {
+                data class ShortEditorTarget(
+                    val bounds: Rect, val text: String?, val description: String?, val enabled: Boolean,
+                    val associatedLabel: Boolean
+                )
+                fun shortEditorNode(selector: BySelector, label: String,
+                    expectedLabel: String? = null, minHeightDp: Int = 0): ShortEditorTarget {
                     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
                     val tag = "pairEditorForm"
                     var actions = 0
+                    val density = context.resources.displayMetrics.density
+                    val minimumHeight = (minHeightDp * density).toInt() - 1
+                    // Match the exact tagged button or its own visible
+                    // non-clickable text/description descendants. Compose
+                    // can export the label on a child, not on the button's
+                    // contentDescription. Never borrow a window-wide label.
+                    fun associated(node: UiObject2, bounds: Rect, expected: String): Boolean {
+                        if (node.text == expected || node.contentDescription == expected) return true
+                        fun childLabel(child: UiObject2): Boolean {
+                            val childBounds = child.visibleBounds
+                            if (child.isClickable || childBounds.isEmpty || !bounds.contains(childBounds))
+                                return false
+                            return child.text == expected || child.contentDescription == expected ||
+                                child.children.any { childLabel(it) }
+                        }
+                        return node.children.any { childLabel(it) }
+                    }
                     fun visible(): ShortEditorTarget? = try {
                         val viewport = device.findObject(By.res(tag))?.visibleBounds
                         val node = device.findObject(selector)
                         val bounds = node?.visibleBounds
                         if (viewport != null && node != null && bounds != null &&
-                            !bounds.isEmpty && viewport.contains(bounds.centerX(), bounds.centerY()))
-                            ShortEditorTarget(Rect(bounds), node.text, node.contentDescription, node.isEnabled)
-                        else null
+                            !bounds.isEmpty && viewport.contains(bounds) && bounds.height() >= minimumHeight) {
+                            val named = expectedLabel == null || associated(node, bounds, expectedLabel)
+                            if (named) ShortEditorTarget(Rect(bounds), node.text,
+                                node.contentDescription, node.isEnabled, named) else null
+                        } else null
                     } catch (_: StaleObjectException) { null }
                     fun page(down: Boolean): Boolean {
                         val action = if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
@@ -3635,7 +3664,8 @@ class MediaStoreDeviceTest {
                     }
                     assertTrue("IME must remain visible for $label", ime)
                     assertTrue("Actual $label bounds above keyboard", !bounds.isEmpty && bounds.bottom <= available)
-                    Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_SCROLL label=$label actions=$actions bounds=$bounds ime=true available=$available")
+                    Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_SCROLL label=$label actions=$actions bounds=$bounds ime=true available=$available " +
+                        "min_height_dp=$minHeightDp associated_label=${node.associatedLabel} text=${node.text} description=${node.description}")
                     return node
                 }
                 try {
@@ -3672,15 +3702,17 @@ class MediaStoreDeviceTest {
                     assertTrue("Actual landscape IME must leave the focused destination visible", usable)
                     // Native scrolling must reach the other field, exact
                     // validation and disabled Save without closing the IME.
-                    val otherField = shortEditorNode(By.res("pairEditorRightPath"), "other_field")
+                    val otherField = shortEditorNode(By.res("pairEditorRightPath"), "other_field",
+                        minHeightDp = 48)
                     assertEquals(pair.rightPath, otherField.text)
                     assertTrue(otherField.enabled)
                     shortEditorNode(By.res("pairEditorValidation")
-                        .text("Use a valid relative folder path."), "validation")
-                    val disabledSave = shortEditorNode(By.res("pairEditorSave").enabled(false), "disabled_save")
-                    assertFalse(disabledSave.enabled)
-                    assertEquals("Save", disabledSave.description)
+                        .text("Use a valid relative folder path."), "validation", minHeightDp = 24)
+                    val disabledSave = shortEditorNode(By.res("pairEditorSave").enabled(false), "disabled_save",
+                        expectedLabel = "Save", minHeightDp = 48)
                     captureVisualEvidence("audit-landscape-editor-footer", awaitIdle = false)
+                    assertFalse(disabledSave.enabled)
+                    assertTrue("Save label belongs to the exact disabled button", disabledSave.associatedLabel)
                     settleEditorInput(scenario, device)
                     auditExactEditorPath(device, "Left", invalid, "landscape_recovered").setText(pair.leftPath)
                     settleEditorInput(scenario, device)

@@ -10,6 +10,16 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2027-01-01 — A2 checkpoint DJ / native short scrolling demonstrated; adequate visibility and button label pending
+
+Exact [run53117232194](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53117232194) at DI72a0b57 terminal FAILURE; actual accessibility job164484164114. Existing six exact successful DF/DG invocations remain valid on unchanged production blob.
+
+- Actual original and invalid hidden field values verified; visible stage font2.0 display2400x1080 IME914, form and exact focused invalid field within 92px viewport, usable=true. Actual native page actions reached other field (8 actions, bounds471,126–2203,166), exact validation (9,313,115–2224,166), disabled Save (1,313,139–2224,166). IME remained visible throughout. These are positive reachability observations, but only clipped geometry; no claim of fully usable control, accessible label, final recovery or durable pair/queue acceptance.
+- Actual failure at MediaStoreDeviceTest.kt3682 expected Save but contentDescription null. A null specific property does not establish missing accessible label; previous actual ordinary button probe permits own text or visible descendant label. Directly decoded two frames show keyboard banner now reads "Keyboard font size updated" rather than DI's "Emoji and keyboard font size updated"; acknowledgement reported false. Banner may contribute to small viewport but not proven sole cause. No new production defect beyond open G-UX-06 inferred.
+- Test-only adjustment: match exactly either observed notice within configured IME package, unique OK, wait for dismissal. Preserve actual keyboard. For native short-scroll targets require bounds contained in viewport, minimum visible height 48dp for other field and Save, 24dp validation, plus exact tagged Save own text/contentDescription or visible non-clickable associated descendant label; never match unrelated window text. Preserve exact draft, disabled state, stable focus and final durable invariants. Test will fail if remaining viewport cannot accommodate required visible heights. Keep separate focus/footer/failure frames. Only remaining landscape invocation selected. No local full Android compilation/runtime claim before hosted run.
+
+Matrix **80 PASS/24 PARTIAL/2 FAIL/5 NA/11 EX**; Phase3/4,1/5; A2–A5 pending. G-UX-05 scoped verified. G-UX-06 focus and native scrolling demonstrated but complete acceptance open. No production/version/signing/APK/release changes or additional owner approval. Next reconcile actual exact result, including visually adequate controls; if keyboard notice is absent and window cannot meet requirements, investigate product reflow rather than weaken assertions.
+
 ## 2027-01-01 — A2 checkpoint DI / actual landscape focus restored; short-window scrolling remains
 
 Exact [run53078922490](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53078922490) at DHc36d78c terminal FAILURE; actual accessibility job164363752309. Hosted shell preflight/compile successful. Only remaining real landscape invocation executed. Existing six exact successful DF/DG invocations remain valid on unchanged production blob.
