@@ -106,7 +106,150 @@ class SwipeReleaseDeviceTest {
         "external_primary", "Pictures/Synthetic/", "fixture-$id.jpg", id, id, 0L
     )
 
+    /** Paired actual held-card rasters with identical fixture, geometry and
+     * drag, varying only the synthetic label. This is diagnostic, not a
+     * universal contrast oracle: report unshadowed background and local
+     * shadow separately; a low ratio requires independent interpretation. */
+    private fun auditPhotoChoiceContrast() {
+        val fixtures = listOf(
+            "white" to decodedFixture("audit-contrast-white.jpg", android.graphics.Color.WHITE),
+            "black" to decodedFixture("audit-contrast-black.jpg", android.graphics.Color.BLACK),
+            "yellow" to decodedFixture("audit-contrast-yellow.jpg", android.graphics.Color.YELLOW)
+        )
+        val current = mutableStateOf(fixtures.first().second)
+        val label = mutableStateOf("")
+        val appearance = mutableStateOf(Appearance.LIGHT)
+        val pairMode = mutableStateOf(false)
+        var attempted = 0
+        compose.setContent {
+            OrganizerTheme(appearance.value) {
+                SwipePhoto(photo = current.value, nextPhoto = null,
+                    leftName = label.value, rightName = label.value,
+                    onLeft = { attempted++; false }, onRight = { attempted++; false },
+                    onNext = { attempted++; false }, onPrevious = { attempted++; false },
+                    keepTrashMode = !pairMode.value,
+                    modifier = Modifier.fillMaxSize().testTag("audit-contrast-deck"))
+            }
+        }
+        val deck = compose.onNodeWithTag("audit-contrast-deck")
+        fun digest(photo: GalleryPhoto): String {
+            val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            requireNotNull(resolver.openInputStream(photo.uri)).use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count > 0) md.update(buffer, 0, count)
+                }
+            }
+            return md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        }
+        val hashes = fixtures.associate { it.second.uri to digest(it.second) }
+        fun lum(c: Color): Double {
+            fun linear(v: Float): Double {
+                val n = v.toDouble().coerceIn(0.0, 1.0)
+                return if (n <= 0.04045) n / 12.92 else Math.pow((n + .055) / 1.055, 2.4)
+            }
+            return .2126 * linear(c.red) + .7152 * linear(c.green) + .0722 * linear(c.blue)
+        }
+        fun ratio(a: Double, b: Double) = (maxOf(a,b) + .05) / (minOf(a,b) + .05)
+        fun capture(photo: GalleryPhoto, name: String, right: Boolean, fraction: Float): androidx.compose.ui.graphics.ImageBitmap {
+            compose.runOnIdle { current.value = photo; label.value = name }
+            waitForDecoded(1)
+            compose.waitForIdle()
+            deck.performTouchInput {
+                val x = width * if (right) .35f else .65f
+                val y = height * .52f
+                down(Offset(x,y))
+                moveTo(Offset(x + width * fraction * if (right) 1f else -1f,y), delayMillis = 180)
+            }
+            try {
+                compose.waitForIdle()
+                if (name.isNotEmpty()) compose.onNodeWithText(name).assertExists()
+                return deck.captureToImage()
+            } finally {
+                deck.performTouchInput { cancel() }
+                compose.waitForIdle()
+                compose.runOnIdle { assertEquals("Held/cancelled probes must not request a decision", 0, attempted) }
+            }
+        }
+        val name = "Destination"
+        var cases = 0
+        for (theme in listOf(Appearance.LIGHT, Appearance.DARK)) {
+            compose.runOnIdle { appearance.value = theme }
+            for ((shade, photo) in fixtures) {
+                // Both keep/trash colors and the pair-destination color,
+                // at an established held position and a stronger held drag.
+                for (pair in listOf(false, true)) {
+                    compose.runOnIdle { pairMode.value = pair }
+                    for (right in listOf(false,true)) {
+                        val fraction = if (pair) .34f else .19f
+                        val first = capture(photo, "", right, fraction).toPixelMap()
+                        val repeat = capture(photo, "", right, fraction).toPixelMap()
+                        val named = capture(photo, name, right, fraction).toPixelMap()
+                        assertEquals(first.width, named.width)
+                        assertEquals(first.height, named.height)
+                        assertEquals(first.width, repeat.width)
+                        assertEquals(first.height, repeat.height)
+                        // Restrict the comparison to the upper card where the
+                        // actual title is rendered. A repeated no-label frame
+                        // independently bounds raster/gesture drift.
+                        var drift = 0
+                        var count = 0
+                        val glyphs = ArrayList<Triple<Int,Int,Double>>()
+                        val h = first.height * 2 / 5
+                        for (y in 1 until h - 1) for (x in 1 until first.width - 1) {
+                            val bg = lum(first[x,y])
+                            val baseline = lum(repeat[x,y])
+                            val fg = lum(named[x,y])
+                            count++
+                            if (kotlin.math.abs(bg-baseline) > .015) drift++
+                            if (fg-bg > .025 && fg >= .35)
+                                glyphs.add(Triple(x,y,fg-bg))
+                        }
+                        assertTrue("Baseline repeat must be stable: $drift/$count", drift <= count / 1000)
+                        assertTrue("Actual glyph raster required: ${glyphs.size}", glyphs.size >= 30)
+                        // Use the brightest 10% of changed pixels, not
+                        // antialiased edge pixels. Record unshadowed and
+                        // nearby rendered darkening separately. The latter
+                        // is a diagnostic upper bound, not a WCAG PASS.
+                        glyphs.sortByDescending { it.third }
+                        val core = glyphs.take((glyphs.size / 10).coerceAtLeast(30))
+                        val plain = core.map { (x,y,_) -> ratio(lum(named[x,y]), lum(first[x,y])) }.sorted()
+                        val radius = 4
+                        val local = core.map { (x,y,_) ->
+                            var bg = lum(first[x,y])
+                            for (dy in -radius..radius) for (dx in -radius..radius) {
+                                val px=x+dx; val py=y+dy
+                                if (px in 0 until named.width && py in 0 until h) {
+                                    val rendered=lum(named[px,py])
+                                    val bare=lum(first[px,py])
+                                    if (rendered < bare - .015) bg=minOf(bg,rendered)
+                                }
+                            }
+                            ratio(lum(named[x,y]), bg)
+                        }.sorted()
+                        fun median(v: List<Double>) = v[v.size/2]
+                        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_PHOTO_CONTRAST theme=${theme.name} shade=$shade pair=$pair right=$right fraction=$fraction " +
+                            "glyphs=${glyphs.size} core=${core.size} baseline_drift=$drift samples=$count " +
+                            "plain_min=${plain.first()} plain_median=${median(plain)} local_shadow_median=${median(local)}")
+                        cases++
+                    }
+                }
+            }
+        }
+        assertEquals(24, cases)
+        for ((_, photo) in fixtures) assertEquals(hashes.getValue(photo.uri), digest(photo))
+        compose.runOnIdle { assertEquals(0, attempted) }
+        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_PHOTO_CONTRAST_COMPLETE cases=24 unchanged=3 decisions=0")
+    }
+
     @Test fun acceptedSwipeRetainsOverlayUntilReleaseEndsIncludingLastPhoto() {
+        if (InstrumentationRegistry.getArguments().getString("spc_audit_photo_contrast") == "true") {
+            auditPhotoChoiceContrast()
+            return
+        }
         val first = decodedFixture("animation-blue.jpg", android.graphics.Color.BLUE)
         val second = decodedFixture("animation-yellow.jpg", android.graphics.Color.YELLOW, 560, 320)
         val current = mutableStateOf<GalleryPhoto?>(first)

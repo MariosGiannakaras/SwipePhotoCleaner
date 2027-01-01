@@ -10,6 +10,14 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2027-01-01 — A2 checkpoint DL / original-raster photo-label contrast probe prepared
+
+Continue independent AC-02/VI-02 evidence, without reopening G-UX-05/06. Exact source PhotoWidgets.kt1810db37, SwipeGesturePolicy.kt23d42c0: actual white title, dark shadow, progress-dependent black/tint gradients, shared translating/rotating/fading card. Static palette ratio cannot establish composited text readability on arbitrary photo backgrounds. No source defect claimed from translucent colors alone, no new visual change without evidence/approval.
+
+Test-only opt-in existing SwipeReleaseDeviceTest method: actual owned JPEGs solid white/black/yellow, two actual themes, Keep/Trash and pair mode, left/right held drag, 24 observations. Vary only synthetic label versus empty label and take two repeated baseline rasters with identical geometry/direction; sample actual upper-card glyph pixels and bound baseline drift. Report brightest changed core pixels' unshadowed background ratios and nearby rendered shadow ratio separately; shadow minimum is only diagnostic upper-bound evidence, not a normative contrast proof. Held probes cancelled, zero decision callbacks, exact fixture hashes unchanged. The two mode groups use .19/.34 held drag fractions; this is bounded sampling, not every transition, image or both fractions per mode. Actual pixel evidence not available until hosted execution. No arbitrary PASS based on static colors or the presence of a shadow.
+
+Existing residual runner now selects only this exact method, requires 24 observation markers and one strict terminal marker, no repeated successful editor CI. No production, version, signing or final APK/release change. Matrix **82 PASS/24 PARTIAL/0 FAIL/5 NA/11 EX**, Phase3/4,1/5; A2–A5 pending. Next reconcile actual measurements (including baseline stability and shadow limitation), then independent remaining AC/P/Q/S/R evidence. No owner action. Local full Android compilation not available; hosted compile/runtime required.
+
 ## 2027-01-01 — A2 checkpoint DK / both approved editor findings verified
 
 Exact [run53128999303](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53128999303) at DJf6a69e3 terminal SUCCESS; accessibility job164520993180, hosted shell preflight PASS, exact instrumentation method and OK(1 test), strict runner terminal marker methods=1. Compatibility and repair-acceptance intentionally skipped. Source production identical to DF30f5b01. Six prior exact successful ordinary/compact/alias invocations DF/DG retained; seven of seven intended invocations now have positive exact-source production evidence across runs53072760333,53075151677,53128999303, not a single combined successful job. No repeated successful unaffected tests.
