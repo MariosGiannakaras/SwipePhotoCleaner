@@ -3473,29 +3473,66 @@ class MediaStoreDeviceTest {
                     fail("Actual landscape and 2x font configuration not applied")
                 }
                 fun observe(stage: String): Pair<Boolean, Int> {
-                    var ime = false
-                    var bottom = 0
-                    var windowHeight = 0
-                    var font = 0f
-                    scenario.onActivity { activity ->
-                        val view = activity.window.decorView
-                        ime = view.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
-                        bottom = view.rootWindowInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
-                        windowHeight = view.height
-                        font = activity.resources.configuration.fontScale
-                    }
-                    val form = device.findObject(By.res("pairEditorForm"))?.visibleBounds
-                    val path = device.findObject(By.res("pairEditorLeftPath"))?.visibleBounds
-                    val focused = device.findObject(By.res("pairEditorLeftPath").focused(true)) != null
-                    val validation = device.findObject(By.res("pairEditorValidation"))?.visibleBounds
-                    val save = device.findObject(By.res("pairEditorSave"))?.visibleBounds
-                    val usable = form != null && !form.isEmpty && path != null && !path.isEmpty &&
-                        path.bottom <= windowHeight - bottom && focused
-                    Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_EDITOR_OBSERVED stage=$stage " +
-                        "font=$font display=${device.displayWidth}x${device.displayHeight} window_height=$windowHeight " +
-                        "ime=$ime inset=$bottom form=$form path=$path focused=$focused " +
-                        "validation=$validation save=$save usable=$usable")
-                    return usable to bottom
+                    // Android/Compose may replace virtual nodes during IME
+                    // animation and text replacement. Re-read observations
+                    // only; never replay the input action or hide the IME to
+                    // make a failed visible-state assertion pass.
+                    val deadline = SystemClock.uptimeMillis() + 8_000
+                    var stale = 0
+                    var last: Pair<Boolean, Int>? = null
+                    var description = ""
+                    var stableSince = 0L
+                    do {
+                        try {
+                            var ime = false
+                            var bottom = 0
+                            var windowHeight = 0
+                            var font = 0f
+                            scenario.onActivity { activity ->
+                                val view = activity.window.decorView
+                                ime = view.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
+                                bottom = view.rootWindowInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
+                                windowHeight = view.height
+                                font = activity.resources.configuration.fontScale
+                            }
+                            val form = device.findObject(By.res("pairEditorForm"))?.visibleBounds
+                            val field = device.findObject(By.res("pairEditorLeftPath"))
+                            val path = field?.visibleBounds
+                            val text = field?.text
+                            val focused = device.findObject(By.res("pairEditorLeftPath").focused(true)) != null
+                            val validation = device.findObject(By.res("pairEditorValidation"))?.visibleBounds
+                            val save = device.findObject(By.res("pairEditorSave"))?.visibleBounds
+                            val usable = ime && bottom > 0 && form != null && !form.isEmpty &&
+                                path != null && !path.isEmpty && form.contains(path.centerX(), path.centerY()) &&
+                                path.bottom <= windowHeight - bottom && focused && text == invalid
+                            val sample = "font=$font display=${device.displayWidth}x${device.displayHeight} " +
+                                "window_height=$windowHeight ime=$ime inset=$bottom form=$form path=$path " +
+                                "focused=$focused text=$text validation=$validation save=$save usable=$usable"
+                            last = usable to bottom
+                            if (description != sample) {
+                                description = sample
+                                stableSince = SystemClock.uptimeMillis()
+                            }
+                            // The visible-state acceptance requires a stable
+                            // actual focused field with exact draft and IME.
+                            // Other stages are diagnostic snapshots only.
+                            if (stage != "visible" ||
+                                (usable && SystemClock.uptimeMillis() - stableSince >= 400L)) {
+                                Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_EDITOR_OBSERVED stage=$stage $description stale_reads=$stale")
+                                return last
+                            }
+                        } catch (_: StaleObjectException) {
+                            stale++
+                            stableSince = 0L
+                            description = ""
+                        }
+                        SystemClock.sleep(120)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_EDITOR_OBSERVED stage=$stage $description stale_reads=$stale stable=false")
+                    // A stale or unstable snapshot is not a successful
+                    // visible-state observation even if an earlier sample
+                    // temporarily contained the field.
+                    return false to (last?.second ?: 0)
                 }
                 try {
                     scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
@@ -3503,6 +3540,8 @@ class MediaStoreDeviceTest {
                     findHomeNode(device, By.res("pairEdit:$pairId"), "Exact landscape pair edit action").click()
                     assertNotNull(device.wait(Until.findObject(By.text("Edit pair")), 12_000))
                     auditExactEditorPath(device, "Left", pair.leftPath, "landscape_original").setText(invalid)
+                    // This intermediate snapshot is diagnostic; the strict
+                    // hidden and visible field assertions follow separately.
                     observe("after_text")
                     settleEditorInput(scenario, device)
                     auditExactEditorPath(device, "Left", invalid, "landscape_invalid_hidden")

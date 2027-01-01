@@ -1,5 +1,15 @@
 # Project status
 
+## 2027-01-01 — A2 checkpoint DH / normal editor PASS; stale landscape observation isolated
+
+Exact [run53075151677](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53075151677) at DG2b315a7 terminal FAILURE; actual accessibility job164351625953. Hosted shell preflight and compile succeeded. Ordinary native editor save/relaunch exact PASS, landscape invocation FAIL.
+
+- Ordinary method: actual normal_duplicate exact right path, after invalid text native right field text=/Pictures/NotRelative/, visible bounds Rect(200,1461–1017,1629), enabled=true, exact invalid value and corrected new destination both observed. Exact method OK(1 test) verifies saved pair, old pending destination and original media integrity/relaunch. With prior five exact DF successful invocations, six of the seven intended invocations have successful evidence on identical production blob, not one seven-method successful job. No repeated ordinary run required solely for the remaining landscape probe.
+- Landscape: exact original left path found and setText invoked, then androidx.test.uiautomator.StaleObjectException at MediaStoreDeviceTest.kt3488 in diagnostic observe("after_text"), caller3506. Earlier native path was partly visible at Rect(471,782–2203,835). Failure capture directly inspected: editor/name area and validation/footer, IME not visible; strict actual IME acceptance not reached. Prior DE confirmed landscape defect not cleared. This observed diagnostic exception is a harness failure, not evidence that the underlying fix succeeded or failed.
+- Test-only: bounded 8s observation retries on StaleObjectException, no replay of input, no changed production. Visible-stage acceptance strengthens actual IME/inset, exact invalid draft, focused nonempty tagged field within scroll viewport and above IME, stable identical sample >=400ms; never accepts a transient or stale sample. Other observation stages diagnostic; strict hidden field, footer, other field, correction, durable pair/queue invariants retained. Only remaining landscape invocation selected by existing residual runner. Actual Android compile/runtime pending, no claim of local full preflight. Existing ordinary and compact/alias successful evidence retained.
+
+Matrix **80 PASS/24 PARTIAL/2 FAIL/5 NA/11 EX**; Phase3/4,1/5; A2–A5 pending. G-UX-05 scoped verified. G-UX-06 still open. No production/version/signing/APK/release changes or additional owner approval. Next exact single remaining lane and reconcile actual result; independent residual audit remains open.
+
 ## 2027-01-01 — A2 checkpoint DG / five editor regressions PASS; two native lookups unresolved
 
 Exact [run53072760333](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53072760333) at DF30f5b01 terminal FAILURE, only actual accessibility job164343890721. Hosted shell preflight and compile successful; actual seven selected invocations, five exact PASS (removal confirmation, retained draft, new setup, compact editor and strict alias owner), two FAIL (ordinary MainActivity editor save/relaunch and actual landscape editor); do not infer entire job pass.

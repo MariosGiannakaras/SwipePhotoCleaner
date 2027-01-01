@@ -142,7 +142,7 @@ if [[ "$lane" == audit-accessibility ]]; then
     failed=0
     # Same production blob as DF: only the two failed methods need new
     # diagnostic execution. Keep the five exact successful reports.
-    run_method "$app.data.MediaStoreDeviceTest" pairEditorUiPreservesQueuedOldDestinationAcrossRestart spc_editor_normal_save || failed=1
+    # Normal save/relaunch passed in DH on the unchanged production blob.
     old_font="$(adb shell settings get system font_scale | tr -d '\r')"
     [[ "$old_font" == null || "$old_font" =~ ^[0-9]+([.][0-9]+)?$ ]]
     font_changed=1
@@ -152,7 +152,7 @@ if [[ "$lane" == audit-accessibility ]]; then
     [[ "$(grep -c 'AUDIT_LANDSCAPE_EDITOR_OBSERVED stage=visible ' "$out/spc_audit_landscape_editor.log" || true)" == 1 ]] || failed=1
     [[ "$(grep -c 'AUDIT_LANDSCAPE_EDITOR_COMPLETE visible_usable=true recovered=true footer_reachable=true other_field_reachable=true no_save=true queue_unchanged=true' "$out/spc_audit_landscape_editor.log" || true)" == 1 ]] || failed=1
     test "$failed" = 0
-    echo "AUDIT_RESIDUAL_EDITOR_RECHECK_COMPLETE methods=2"
+    echo "AUDIT_RESIDUAL_EDITOR_RECHECK_COMPLETE methods=1"
 elif [[ "$lane" == audit-performance ]]; then
     run_method "$app.data.MediaPerformanceDeviceTest" boundedProviderScanThumbnailAndVerifiedMoveCosts spc_audit_large_photo
     [[ "$(grep -c 'AUDIT_RESOURCE_CYCLES_PASS cycles=24 warmup=2 still=26 original=26 digests=26 ' "$out/spc_audit_large_photo.log" || true)" == 1 ]]
