@@ -181,9 +181,10 @@ if [[ "$lane" == audit-accessibility ]]; then
             failed=1
         fi
     done
-    run_method "$app.ui.RealSwipeReleaseDeviceTest" acceptedReleaseShowsDistinctRealTimeBlendedFrames spc_gux07_real_release || failed=1
+    # RealSwipeReleaseDeviceTest requires the dedicated motion lane and
+    # tools/verify-swipe-motion.py watch; never invoke it directly here.
     test "$failed" = 0
-    echo "AUDIT_RESIDUAL_PHOTO_CONTRAST_COMPLETE methods=4 cases=64"
+    echo "AUDIT_RESIDUAL_PHOTO_CONTRAST_COMPLETE methods=3 cases=64"
 elif [[ "$lane" == audit-performance ]]; then
     run_method "$app.data.MediaPerformanceDeviceTest" boundedProviderScanThumbnailAndVerifiedMoveCosts spc_audit_large_photo
     [[ "$(grep -c 'AUDIT_RESOURCE_CYCLES_PASS cycles=24 warmup=2 still=26 original=26 digests=26 ' "$out/spc_audit_large_photo.log" || true)" == 1 ]]

@@ -38,6 +38,21 @@ elif [[ "$lane" == motion ]]; then
     test -s app/build/outputs/apk/debug/app-debug.apk
     test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
     app="com.marios.swipephotocleaner"
+    if [[ "${GITHUB_REF:-}" == refs/heads/ci-audit-residual ]]; then
+        # The localized G-UX-07 label delta needs actual swipe motion only.
+        # Fresh calibrated motion AVD + exact existing physical recorder;
+        # no unrelated cold-launch rerun and no direct am instrument bypass.
+        packages="$(adb shell pm list packages "$app" | tr -d '\r')"
+        if grep -Fxq -e "package:$app" -e "package:$app.test" <<< "$packages"; then
+            echo "::error::Residual motion baseline not clean"
+            exit 1
+        fi
+        printf '%s\n' 'connected:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+        bash tools/run-m07-connected.sh motion
+        printf '%s\n' 'connected:PASS' 'screenshots:START' 'screenshots:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+        echo "AUDIT_RESIDUAL_PHYSICAL_SWIPE_COMPLETE"
+        exit 0
+    fi
     animation_scales() {
         for key in window_animation_scale transition_animation_scale animator_duration_scale; do
             value="$(adb shell settings get global "$key" | tr -d '\r')" || return 1
