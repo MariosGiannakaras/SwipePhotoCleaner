@@ -25,6 +25,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -97,7 +103,7 @@ class MediaPerformanceDeviceTest {
         var dateFixture: Uri? = null
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
 
-        fun create(index: Int, width: Int, height: Int, textured: Boolean): Uri {
+        fun create(index: Int, width: Int, height: Int, textured: Boolean, seed: Int = 508): Uri {
             val uri = requireNotNull(resolver.insert(
                 MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
                 ContentValues().apply {
@@ -111,7 +117,7 @@ class MediaPerformanceDeviceTest {
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             try {
                 if (textured) {
-                    val rng = Random(508)
+                    val rng = Random(seed)
                     val row = IntArray(width)
                     repeat(height) { y ->
                         for (x in row.indices) row[x] = rng.nextInt() or 0xFF000000.toInt()
@@ -146,6 +152,11 @@ class MediaPerformanceDeviceTest {
         fun pssKb(): Int = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.totalPss
 
         try {
+            if (InstrumentationRegistry.getArguments().getString("spc_audit_dense_analysis") == "true") {
+                auditDenseAnalysis(context, owned, { index -> create(index, 320, 240, true, seed = 12031 + index) },
+                    ::digest, ::pssKb)
+                return@runBlocking
+            }
             if (InstrumentationRegistry.getArguments().getString("spc_audit_large_photo") == "true") {
                 val dao = AppDatabase.get(context).dao()
                 val queue = dao.allPending().toSet()
@@ -266,6 +277,118 @@ class MediaPerformanceDeviceTest {
     /** Characterization only: exercise the real decoders and readable stream
      * repeatedly, using exclusively the already-owned, verified moved JPEG.
      * Sample after explicit disposal; no forced GC or arbitrary PSS threshold. */
+    /** Independent opt-in native workload; keep the existing suspend test
+     * method small enough for JVM coroutine lowering. */
+    private suspend fun auditDenseAnalysis(
+        context: android.content.Context, owned: List<Uri>,
+        createFixture: (Int) -> Uri, digest: (Uri) -> ByteArray, pssKb: () -> Int
+    ) {
+        val dao = AppDatabase.get(context).dao()
+        val pending = dao.allPending().toSet()
+        val n = 96
+        // Different seeds ensure this is real image analysis, not a
+        // large list of identical originals collapsed into one atom.
+        repeat(n) { createFixture(it) }
+        val catalog = MediaCatalog(context)
+        val photos = withTimeout(20_000L) {
+            var current = emptyList<GalleryPhoto>()
+            do {
+                current = catalog.loadPhotos().filter { it.uri in owned }
+                if (current.size == n && current.all { catalog.matchesCurrent(it) }) break
+                delay(150)
+            } while (true)
+            current
+        }
+        assertEquals(owned.toSet(), photos.map { it.uri }.toSet())
+        val hashes = photos.associate { it.uri to digest(it.uri).toList() }
+        assertEquals(n, hashes.values.toSet().size)
+        val photoKind = com.marios.swipephotocleaner.core.MediaKind.PHOTO
+        val videoKind = com.marios.swipephotocleaner.core.MediaKind.VIDEO
+        val snapshot = ComparisonSnapshot(photos, mediaReadAccess(context, photoKind),
+            mediaReadAccess(context, videoKind),
+            context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED)
+        val manager = requireNotNull(context.getSystemService(android.app.ActivityManager::class.java))
+        val samples = mutableListOf<Int>()
+        val heap = mutableListOf<Long>()
+        val native = mutableListOf<Long>()
+        val fd = mutableListOf<Int>()
+        fun sample() {
+            samples += pssKb()
+            heap += Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
+            native += Debug.getNativeHeapAllocatedSize()
+            fd += java.io.File("/proc/self/fd").list()?.size ?: -1
+        }
+        val gaps = mutableListOf<Long>()
+        val violations = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val progress = mutableSetOf<ComparisonStage>()
+        var progressEvents = 0
+        var lastSample = 0L
+        val start = SystemClock.elapsedRealtime()
+        sample()
+        val result = coroutineScope {
+            val heartbeat = launch(Dispatchers.Main) {
+                var last = SystemClock.elapsedRealtime()
+                while (isActive) {
+                    delay(50)
+                    val now = SystemClock.elapsedRealtime()
+                    gaps += now-last
+                    last = now
+                }
+            }
+            try {
+                withContext(Dispatchers.Main) {
+                    val original = android.os.StrictMode.getThreadPolicy()
+                    android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder()
+                        .detectDiskReads().detectDiskWrites().detectNetwork()
+                        .penaltyListener(context.mainExecutor) { violation ->
+                            val owner = violation.stackTrace.firstOrNull {
+                                it.className.startsWith("com.marios.swipephotocleaner.") &&
+                                    !it.className.contains("MediaPerformanceDeviceTest")
+                            }
+                            violations.add(violation.javaClass.simpleName + ":" +
+                                (owner?.className ?: "unattributed") + ":" + (owner?.methodName ?: "-"))
+                        }.build())
+                    try {
+                        analyzeComparison(context, snapshot, ScanCacheMode.FRESH) { p ->
+                            progress += p.stage
+                            progressEvents++
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastSample >= 500) {
+                                sample()
+                                lastSample = now
+                            }
+                        }
+                    } finally {
+                        android.os.StrictMode.setThreadPolicy(original)
+                    }
+                }
+            } finally { heartbeat.cancelAndJoin() }
+        }
+        val duration = SystemClock.elapsedRealtime() - start
+        sample()
+        assertSame(snapshot, result.snapshot)
+        assertEquals(ComparisonStage.entries.toSet(), progress)
+        for (stage in listOf(result.exact, result.visual, result.similar, result.burst))
+            assertEquals(ComparisonCompletion.COMPLETE, stage.completion)
+        val work = requireNotNull(result.visualScan).work
+        assertTrue("Real model inference required", work.inferenceCalls > 0)
+        assertEquals(0, work.originalReads)
+        assertTrue("Actual main heartbeat samples required", gaps.isNotEmpty())
+        for (photo in photos) {
+            assertEquals(hashes.getValue(photo.uri), digest(photo.uri).toList())
+            assertTrue(catalog.matchesCurrent(photo))
+        }
+        assertEquals(pending, dao.allPending().toSet())
+        val sorted = gaps.sorted()
+        Log.i("SPC_AUDIT_A11Y", "AUDIT_DENSE_ANALYSIS_OBSERVED rows=$n elapsed_ms=$duration events=$progressEvents " +
+            "inferences=${work.inferenceCalls} memory_class_mb=${manager.memoryClass} low_ram=${manager.isLowRamDevice} " +
+            "pss_kb=$samples heap_bytes=$heap native_bytes=$native fd=$fd " +
+            "heartbeat_count=${gaps.size} p95_ms=${sorted[(sorted.size * 95 / 100).coerceAtMost(sorted.lastIndex)]} " +
+            "max_ms=${sorted.last()} strictmode_count=${violations.size} strictmode=${violations.groupingBy { it }.eachCount()}")
+        Log.i("SPC_AUDIT_A11Y", "AUDIT_DENSE_ANALYSIS_PASS rows=$n all_stages=true unchanged=$n queue_unchanged=true")
+    }
+
     private suspend fun verifyRepeatedResourceUse(
         context: android.content.Context, photo: GalleryPhoto, original: ByteArray
     ) {

@@ -743,8 +743,12 @@ class SimilarityDeviceTest {
                         return@use
                     }
                 }
+                if (auditCompare2x()) scenario.onActivity {
+                    assertEquals(2f, it.resources.configuration.fontScale, .01f)
+                }
                 openUnifiedCompareScope(device, sourceKeys)
-                verifyIndependentCompareTools(scenario, device, allUris, burstUris, ::duplicateInventory, ::capture) {
+                if (auditCompare2x()) verifyCompare2xStart(scenario, device, allUris)
+                else verifyIndependentCompareTools(scenario, device, allUris, burstUris, ::duplicateInventory, ::capture) {
                     assertEquals(before, dao.allPending().toSet())
                     originals.forEach { (uri, bytes) ->
                         assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() })
@@ -812,7 +816,16 @@ class SimilarityDeviceTest {
                     assertAuditCheckbox("comparison", tag, label, true)
                     android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_CHECKBOX_VERIFIED context=comparison toggles=2 disabled=true")
                 }
-                capture("comparison-group-actions")
+                capture(if (auditCompare2x()) "audit-compare-2x-actions" else "comparison-group-actions")
+                if (auditCompare2x()) {
+                    verifyCompare2xCancel(scenario, device, retainedAnalysis, retainedGeneration) {
+                        assertEquals(before, dao.allPending().toSet())
+                        originals.forEach { (uri, bytes) ->
+                            assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() })
+                        }
+                    }
+                    return@use
+                }
                 tap("comparisonSelectEligible", "Deselect all")
                 awaitNativeAction(device, "confirmComparisonDecision", "Confirm 0", enabled = false)
                 tap("comparisonCancelDecision", "Cancel")
@@ -4128,8 +4141,40 @@ class SimilarityDeviceTest {
         requireNotNull(device.wait(Until.findObject(By.text("1 album")), 15_000))
     }
 
+    private fun verifyCompare2xStart(scenario: ActivityScenario<MainActivity>, device: UiDevice,
+        allUris: Set<String>) {
+        startUnifiedCompare(device, requireExplicitStart = true)
+        requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 60_000))
+        scenario.onActivity { activity ->
+            val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession
+            val result = requireNotNull(session.combined.result)
+            assertEquals(allUris, result.snapshot.media.map { it.uri.toString() }.toSet())
+            assertEquals(ComparisonRequest.ALL, session.combinedRequest)
+        }
+    }
+
+    private suspend fun verifyCompare2xCancel(scenario: ActivityScenario<MainActivity>, device: UiDevice,
+        retainedAnalysis: ComparisonAnalysisResult, retainedGeneration: Long,
+        assertUnchanged: suspend () -> Unit) {
+        awaitNativeAction(device, "confirmComparisonDecision", "Confirm 3", enabled = true, minTargetDp = 48)
+        val cancelPoint = awaitNativeAction(device, "comparisonCancelDecision", "Cancel", enabled = true, minTargetDp = 48)
+        assertTrue(device.click(cancelPoint.first, cancelPoint.second))
+        requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 15_000))
+        assertUnchanged()
+        scenario.onActivity { activity ->
+            val scan = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined
+            assertSame(retainedAnalysis, scan.result)
+            assertEquals(retainedGeneration, scan.attemptGeneration)
+        }
+        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPARE_2X_PASS font=2.0 selected=3 " +
+            "exact_checkbox=true confirm_cancel=true retained=true originals_unchanged=true queue_unchanged=true")
+    }
+
+    private fun auditCompare2x() =
+        InstrumentationRegistry.getArguments().getString("spc_audit_compare_2x") == "true"
+
     private fun auditCheckboxProbe() =
-        InstrumentationRegistry.getArguments().getString("spc_audit_checkbox") == "true"
+        InstrumentationRegistry.getArguments().getString("spc_audit_checkbox") == "true" || auditCompare2x()
 
     private fun auditBurstProbe() =
         InstrumentationRegistry.getArguments().getString("spc_audit_burst") == "true"

@@ -8305,6 +8305,34 @@ class MediaStoreDeviceTest {
                 assertNotNull("Review header should show destination name, not full path",
                     device.wait(Until.findObject(By.text("M06PreviewRight")), 8000))
                 awaitBlueReviewTile(device, uri, "review-populated")
+                if (InstrumentationRegistry.getArguments().getString("spc_audit_review_2x") == "true") {
+                    scenario.onActivity { assertEquals(2f, it.resources.configuration.fontScale, .01f) }
+                    val selectPoint = awaitNativeAction(device, "reviewSelectionToggle", "Select",
+                        enabled = true, minTargetDp = 48)
+                    assertTrue(device.click(selectPoint.first, selectPoint.second))
+                    val allPoint = awaitNativeAction(device, "reviewSelectAll", "Select all",
+                        enabled = true, minTargetDp = 48)
+                    assertTrue(device.click(allPoint.first, allPoint.second))
+                    requireNotNull(device.wait(Until.findObject(By.res("reviewSelectionCount")
+                        .text("1 selected")), 15_000))
+                    awaitReviewExecute(device, isTrash = false, count = 1)
+                    captureVisualEvidence("audit-review-2x-selected")
+                    clickReviewExecute(device, isTrash = false, count = 1)
+                    requireNotNull(device.wait(Until.findObject(By.text("Move photos?")), 15_000))
+                    awaitNativeAction(device, "reviewConfirmContinue", "Continue",
+                        enabled = true, minTargetDp = 48)
+                    val cancelPoint = awaitNativeAction(device, "reviewConfirmCancel", "Cancel",
+                        enabled = true, minTargetDp = 48)
+                    captureVisualEvidence("audit-review-2x-consent")
+                    assertTrue(device.click(cancelPoint.first, cancelPoint.second))
+                    awaitReviewExecute(device, isTrash = false, count = 1)
+                    assertEquals(pendingEntry, dao.pendingFor(uri.toString()))
+                    assertEquals(origin, metadata(uri).path)
+                    assertArrayEquals(initialBytes, bytes(uri))
+                    Log.i("SPC_AUDIT_A11Y", "AUDIT_REVIEW_2X_PASS font=2.0 selected=1 " +
+                        "select_all=true consent_controls=true cancel=true original_unchanged=true queue_unchanged=true")
+                    return@runBlocking
+                }
                 captureVisualEvidence("review-populated")
                 // Re-observe the actual target after capture; one tap only.
                 val fresh = awaitBlueReviewTile(device, uri, "review-populated")
