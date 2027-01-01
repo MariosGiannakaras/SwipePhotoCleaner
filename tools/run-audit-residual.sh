@@ -95,6 +95,9 @@ run_method() {
     if [[ -n "$screen" ]]; then
         adb shell rm -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png" || return 1
     fi
+    if [[ "$flag" == spc_audit_landscape_editor ]]; then
+        adb shell rm -f /data/local/tmp/SwipePhotoCleanerM07/audit-landscape-editor-footer.png /data/local/tmp/SwipePhotoCleanerM07/audit-landscape-editor-failure.png || return 1
+    fi
     local visual
     if [[ "$flag" == spc_audit_checkbox ]]; then
         for visual in comparison-group-actions audit-last-copy-labelled audit-folder-priority-labelled audit-keep-copy-labelled; do
@@ -107,7 +110,7 @@ run_method() {
     # Retain exact bounded synthetic observation lines even on a failed method.
     adb logcat -d -v brief -s SPC_AUDIT_A11Y:I SPC_A05_PERF:I SPC_AUDIT_TIMEOUT:I SPC_BATCH_NOTIFICATION:I SPC_M07_GESTURE:I ActivityManager:I '*:S' |
         tr -d '\r' > "$out/$flag.log" || return 1
-    grep -E 'AUDIT_(LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|ALIAS_OWNER_OBSERVED|ALIAS_OWNER_COMPLETE|LANDSCAPE_EDITOR_OBSERVED|LANDSCAPE_EDITOR_COMPLETE|EDITOR_PATH|EDITOR_PATH_AFTER_TEXT|EDITOR_PATH_FAILURE|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 40 || true
+    grep -E 'AUDIT_(LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|ALIAS_OWNER_OBSERVED|ALIAS_OWNER_COMPLETE|LANDSCAPE_EDITOR_OBSERVED|LANDSCAPE_EDITOR_COMPLETE|LANDSCAPE_IME_NOTICE|LANDSCAPE_SCROLL|EDITOR_PATH|EDITOR_PATH_AFTER_TEXT|EDITOR_PATH_FAILURE|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 40 || true
     # Retain exactly one bounded synthetic failure image from each failed
     # method. No screenshot is a substitute for the instrumentation oracle.
     if [[ -n "$screen" ]] && adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png"; then
@@ -116,6 +119,17 @@ run_method() {
     fi
     if ! python3 tools/check-d24-instrumentation.py "$out/$flag.txt" "$klass" "$method"; then
         rc=1
+    fi
+    if [[ "$flag" == spc_audit_landscape_editor ]]; then
+        for visual in audit-landscape-editor-footer audit-landscape-editor-failure; do
+            if adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"; then
+                timeout 15s adb pull "/data/local/tmp/SwipePhotoCleanerM07/$visual.png" "$out/$visual.png" >/dev/null &&
+                    python3 -c 'import sys; sys.path.insert(0,"tools"); from pathlib import Path; from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES; p=Path(sys.argv[1]); assert 100 < p.stat().st_size <= MAX_COMPACT_SOURCE_BYTES; emit_compact(sys.argv[2],p.read_bytes(),focused=True)' "$out/$visual.png" "${visual^^}" || rc=1
+            elif [[ "$visual" == audit-landscape-editor-footer && "$rc" == 0 ]]; then
+                echo "AUDIT_VISUAL_NOT_CAPTURED $visual"
+                rc=1
+            fi
+        done
     fi
     # Preserve the first failure before any guest reset or log clear.
     # All media and paths here belong to the synthetic disposable fixture.
@@ -150,6 +164,9 @@ if [[ "$lane" == audit-accessibility ]]; then
     [[ "$(adb shell settings get system font_scale | tr -d '\r')" == 2.0 ]]
     run_method "$app.data.MediaStoreDeviceTest" pairEditorUiPreservesQueuedOldDestinationAcrossRestart spc_audit_landscape_editor || failed=1
     [[ "$(grep -c 'AUDIT_LANDSCAPE_EDITOR_OBSERVED stage=visible ' "$out/spc_audit_landscape_editor.log" || true)" == 1 ]] || failed=1
+    for target in other_field validation disabled_save; do
+        [[ "$(grep -c "AUDIT_LANDSCAPE_SCROLL label=$target " "$out/spc_audit_landscape_editor.log" || true)" == 1 ]] || failed=1
+    done
     [[ "$(grep -c 'AUDIT_LANDSCAPE_EDITOR_COMPLETE visible_usable=true recovered=true footer_reachable=true other_field_reachable=true no_save=true queue_unchanged=true' "$out/spc_audit_landscape_editor.log" || true)" == 1 ]] || failed=1
     test "$failed" = 0
     echo "AUDIT_RESIDUAL_EDITOR_RECHECK_COMPLETE methods=1"

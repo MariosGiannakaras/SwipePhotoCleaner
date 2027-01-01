@@ -3534,6 +3534,110 @@ class MediaStoreDeviceTest {
                     // temporarily contained the field.
                     return false to (last?.second ?: 0)
                 }
+                // The emulator's IME can show a one-time notice following
+                // the test's system font-scale change. Acknowledge only this
+                // exact notice and its own keyboard-package button, never an
+                // app confirmation, and do not close or replace the keyboard.
+                fun acknowledgeKeyboardFontNotice() {
+                    val message = "Emoji and keyboard font size updated"
+                    val imeId = android.provider.Settings.Secure.getString(
+                        context.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
+                    val imePackage = requireNotNull(imeId?.let {
+                        android.content.ComponentName.unflattenFromString(it)?.packageName
+                    }) { "Cannot identify active IME" }
+                    val notice = By.pkg(imePackage).text(message)
+                    if (device.wait(Until.hasObject(notice), 2500) == true) {
+                        val buttons = device.findObjects(By.pkg(imePackage).text("OK"))
+                        assertEquals("Unique keyboard notice acknowledgement", 1, buttons.size)
+                        buttons.single().click()
+                        assertTrue("Keyboard notice must be dismissed",
+                            device.wait(Until.gone(notice), 8000) == true)
+                        Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_IME_NOTICE acknowledged=true package=$imePackage")
+                    } else {
+                        Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_IME_NOTICE acknowledged=false package=$imePackage")
+                    }
+                }
+                // Page the actual short scroll viewport using its exported
+                // scroll action. A 92px viewport needs many more steps than
+                // an ordinary editor. Each action targets a freshly read
+                // app scroll owner, never the keyboard or an unrelated list.
+                data class ShortEditorTarget(val bounds: Rect, val text: String?, val description: String?, val enabled: Boolean)
+                fun shortEditorNode(selector: BySelector, label: String): ShortEditorTarget {
+                    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                    val tag = "pairEditorForm"
+                    var actions = 0
+                    fun visible(): ShortEditorTarget? = try {
+                        val viewport = device.findObject(By.res(tag))?.visibleBounds
+                        val node = device.findObject(selector)
+                        val bounds = node?.visibleBounds
+                        if (viewport != null && node != null && bounds != null &&
+                            !bounds.isEmpty && viewport.contains(bounds.centerX(), bounds.centerY()))
+                            ShortEditorTarget(Rect(bounds), node.text, node.contentDescription, node.isEnabled)
+                        else null
+                    } catch (_: StaleObjectException) { null }
+                    fun page(down: Boolean): Boolean {
+                        val action = if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                            else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                        fun visit(node: AccessibilityNodeInfo): Boolean? {
+                            if (node.viewIdResourceName == tag && node.refresh() &&
+                                node.viewIdResourceName == tag && node.isVisibleToUser) {
+                                return node.actionList.any { it.id == action } && node.performAction(action)
+                            }
+                            for (i in 0 until node.childCount) {
+                                val child = node.getChild(i) ?: continue
+                                try { visit(child)?.let { return it } } finally { child.recycle() }
+                            }
+                            return null
+                        }
+                        val active = freshNativeRoot(automation)
+                        if (active != null) try {
+                            if (active.packageName?.toString() == context.packageName)
+                                visit(active)?.let { return it }
+                        } finally { active.recycle() }
+                        val windows = automation.windows
+                        try {
+                            for (window in windows) {
+                                val root = window.root ?: continue
+                                try {
+                                    if (root.packageName?.toString() == context.packageName && root.refresh())
+                                        visit(root)?.let { return it }
+                                } finally { root.recycle() }
+                            }
+                        } finally { windows.forEach { it.recycle() } }
+                        return false
+                    }
+                    val result = withNativePopupWindows {
+                        visible()?.let { return@withNativePopupWindows it }
+                        for (down in listOf(true, false)) {
+                            val deadline = SystemClock.uptimeMillis() + 60_000
+                            var noAction = 0
+                            for (step in 0 until 80) {
+                                if (SystemClock.uptimeMillis() >= deadline || noAction >= 3) break
+                                val moved = page(down)
+                                if (moved) { actions++; noAction = 0 } else noAction++
+                                SystemClock.sleep(150)
+                                visible()?.let { return@withNativePopupWindows it }
+                            }
+                        }
+                        null
+                    }
+                    val node = requireNotNull(result) {
+                        "Actual short-window $label not reachable after $actions native scroll actions; " +
+                            nativeWindowEvidence("pairEditor")
+                    }
+                    val bounds = node.bounds
+                    var ime = false
+                    var available = 0
+                    scenario.onActivity { activity ->
+                        val view = activity.window.decorView
+                        ime = view.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
+                        available = view.height - (view.rootWindowInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0)
+                    }
+                    assertTrue("IME must remain visible for $label", ime)
+                    assertTrue("Actual $label bounds above keyboard", !bounds.isEmpty && bounds.bottom <= available)
+                    Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_SCROLL label=$label actions=$actions bounds=$bounds ime=true available=$available")
+                    return node
+                }
                 try {
                     scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
                     awaitLandscape()
@@ -3560,16 +3664,23 @@ class MediaStoreDeviceTest {
                         SystemClock.sleep(100)
                     }
                     assertTrue("Real landscape IME must open", imeShown)
+                    acknowledgeKeyboardFontNotice()
                     device.waitForIdle()
                     val (usable, inset) = observe("visible")
                     assertTrue("Actual IME inset required", inset > 0)
                     captureVisualEvidence("audit-landscape-editor-ime", awaitIdle = false)
                     assertTrue("Actual landscape IME must leave the focused destination visible", usable)
-                    // The entire short form must scroll, including the footer.
-                    pairEditorControl(device, By.res("pairEditorValidation")
-                        .text("Use a valid relative folder path."), "Short-window validation")
-                    pairEditorControl(device, By.res("pairEditorSave").enabled(false), "Short-window disabled Save")
-                    auditExactEditorPath(device, "Right", pair.rightPath, "landscape_other_visible")
+                    // Native scrolling must reach the other field, exact
+                    // validation and disabled Save without closing the IME.
+                    val otherField = shortEditorNode(By.res("pairEditorRightPath"), "other_field")
+                    assertEquals(pair.rightPath, otherField.text)
+                    assertTrue(otherField.enabled)
+                    shortEditorNode(By.res("pairEditorValidation")
+                        .text("Use a valid relative folder path."), "validation")
+                    val disabledSave = shortEditorNode(By.res("pairEditorSave").enabled(false), "disabled_save")
+                    assertFalse(disabledSave.enabled)
+                    assertEquals("Save", disabledSave.description)
+                    captureVisualEvidence("audit-landscape-editor-footer", awaitIdle = false)
                     settleEditorInput(scenario, device)
                     auditExactEditorPath(device, "Left", invalid, "landscape_recovered").setText(pair.leftPath)
                     settleEditorInput(scenario, device)
@@ -3582,7 +3693,7 @@ class MediaStoreDeviceTest {
                     Log.i("SPC_AUDIT_A11Y", "AUDIT_LANDSCAPE_EDITOR_COMPLETE visible_usable=$usable recovered=true footer_reachable=true other_field_reachable=true no_save=true queue_unchanged=true")
                 } catch (failure: Throwable) {
                     runCatching { observe("failure") }
-                    runCatching { captureVisualEvidence("audit-landscape-editor-ime", awaitIdle = false) }
+                    runCatching { captureVisualEvidence("audit-landscape-editor-failure", awaitIdle = false) }
                     throw failure
                 } finally {
                     scenario.onActivity { it.requestedOrientation = oldOrientation.get() }
