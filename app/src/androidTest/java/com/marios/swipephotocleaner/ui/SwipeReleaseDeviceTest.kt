@@ -11,6 +11,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import org.junit.Assert.assertTrue
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -253,7 +255,97 @@ class SwipeReleaseDeviceTest {
         android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_PHOTO_CONTRAST_COMPLETE cases=64 unchanged=4 decisions=0")
     }
 
+    /**
+     * Conditional UI contract: a successfully rendered bright preview can
+     * coexist with an original/detail decode failure. Inject only the failed
+     * state and the underlying raster color; render the real shared retry
+     * component. This is not a provider-failure reproduction or a media write.
+     */
+    private fun auditOriginalRetryContrast() {
+        val appearance = mutableStateOf(Appearance.LIGHT)
+        val shade = mutableStateOf(Color.White)
+        val failed = mutableStateOf(false)
+        var retries = 0
+        compose.setContent {
+            OrganizerTheme(appearance.value) {
+                Box(Modifier.fillMaxSize().background(shade.value)) {
+                    OriginalDecodeRetry(failed.value, { retries++; failed.value = false },
+                        Modifier.align(Alignment.BottomCenter).testTag("audit-original-retry"))
+                }
+            }
+        }
+        val row = compose.onNodeWithTag("audit-original-retry")
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val dir = "/data/local/tmp/SwipePhotoCleanerM07"
+        device.executeShellCommand("mkdir -p $dir")
+        fun luminance(c: Color): Double {
+            fun lin(v: Float): Double {
+                val n = v.toDouble().coerceIn(0.0,1.0)
+                return if (n <= .04045) n / 12.92 else Math.pow((n+.055)/1.055,2.4)
+            }
+            return .2126*lin(c.red)+.7152*lin(c.green)+.0722*lin(c.blue)
+        }
+        val insufficient = mutableListOf<String>()
+        var cases = 0
+        for (theme in listOf(Appearance.LIGHT, Appearance.DARK)) {
+            for ((name, color) in listOf("white" to Color.White, "black" to Color.Black, "yellow" to Color.Yellow)) {
+                compose.runOnIdle { appearance.value = theme; shade.value = color; failed.value = false }
+                row.assertDoesNotExist()
+                compose.runOnIdle { failed.value = true }
+                row.assertExists()
+                for (label in listOf("Original unavailable","Retry")) {
+                    val node = compose.onNodeWithText(label, useUnmergedTree = true)
+                    node.assertExists()
+                    val pixels = node.captureToImage().toPixelMap()
+                    val ratios = mutableListOf<Double>()
+                    // White glyph cores require adjacent flat darker backing.
+                    // A plain white photo alone cannot provide such witnesses.
+                    fun plateau(x: Int, y: Int): Double? {
+                        if (x < 1 || y < 1 || x >= pixels.width-1 || y >= pixels.height-1) return null
+                        val v = luminance(pixels[x,y])
+                        if (v > .16) return null
+                        if (listOf(pixels[x-1,y], pixels[x+1,y], pixels[x,y-1], pixels[x,y+1])
+                                .any { kotlin.math.abs(luminance(it)-v) > .008 }) return null
+                        return v
+                    }
+                    val radius = (pixels.height/3).coerceIn(5,24)
+                    for (y in 1 until pixels.height-1) for (x in 1 until pixels.width-1) {
+                        val fg = pixels[x,y]
+                        val value = luminance(fg)
+                        if (value < .72 || maxOf(fg.red,fg.green,fg.blue)-minOf(fg.red,fg.green,fg.blue) > .12f) continue
+                        fun side(dx: Int, dy: Int): Double? {
+                            for (i in 1..radius) plateau(x+dx*i,y+dy*i)?.let { return it }
+                            return null
+                        }
+                        val left = side(-1,0); val right = side(1,0)
+                        val above = side(0,-1); val below = side(0,1)
+                        val adjacent = mutableListOf<Double>()
+                        if (left != null && right != null) { adjacent += left; adjacent += right }
+                        if (above != null && below != null) { adjacent += above; adjacent += below }
+                        if (adjacent.isNotEmpty()) ratios += (value+.05)/(adjacent.maxOrNull()!!+.05)
+                    }
+                    val minimum = ratios.minOrNull() ?: 0.0
+                    android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_ORIGINAL_RETRY_CONTRAST theme=${theme.name} shade=$name label=$label " +
+                        "samples=${ratios.size} min=$minimum bounds=${pixels.width}x${pixels.height}")
+                    if (ratios.size < 10 || minimum < 4.5) insufficient += "${theme.name}/$name/$label"
+                    cases++
+                }
+                if (name == "white") device.executeShellCommand("screencap -p $dir/audit-original-retry-${theme.name.lowercase()}.png")
+                compose.onNodeWithText("Retry").performClick()
+                compose.runOnIdle { assertEquals(cases / 2, retries) }
+                row.assertDoesNotExist()
+            }
+        }
+        assertEquals(12, cases)
+        assertTrue("Missing visible white glyph/backing contrast: $insufficient", insufficient.isEmpty())
+        android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_ORIGINAL_RETRY_PASS cases=12 retries=6 hidden_when_ready=true")
+    }
+
     @Test fun acceptedSwipeRetainsOverlayUntilReleaseEndsIncludingLastPhoto() {
+        if (InstrumentationRegistry.getArguments().getString("spc_audit_original_retry") == "true") {
+            auditOriginalRetryContrast()
+            return
+        }
         if (InstrumentationRegistry.getArguments().getString("spc_audit_photo_contrast") == "true") {
             auditPhotoChoiceContrast()
             return
