@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2027-01-02 — EB addendum / complete current Git ancestry signature scan
+
+Exact [run53280330928](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53280330928), job165001334557, at0c841a476cc300f92366e501edca5bf3adc96a63 terminal SUCCESS. Actual scanner self-test9 PASS; 20,271 reachable objects, 6,897/6,897 blobs, 345 current blobs, 1,990,498,916 bytes, zero candidates and zero skipped; AUDIT_SECRET_SCAN_NO_SIGNATURE_MATCH. Supersedes older ancestry sample for current candidate. This is nine-signature/current-sensitive-filename detection, not proof of no arbitrary secret, unreachable Git objects, credential-store protection, or release artifact/log contents. SE-07 stays PARTIAL pending actual release checks. Integrated run53280013619 still in_progress at readback. No source/version/release change; matrix unchanged. No user action.
+
 ## 2027-01-02 — A2 checkpoint EB / code28 host acceptance, consolidated native CI and distribution reconciliation
 
 - Exact [source-only run53278823469](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53278823469) at 0c841a4, job164996560963, terminal SUCCESS. Actual host manifest22, signing13, upgrade8 tests OK, including new code28 permission regression, exact chain pins and mock ordered 27→28 launch; current source compile app/unit/instrumented Kotlin and lint PASS; merged nondebug manifest code28/name0.1.27 PASS, compiled Android test signature inventory76 PASS; actual strict JVM218/218, no failures/errors/skips/missing/unexpected/duplicates, A11 limited/boundary PASS. Native/ABI-specific/viewport and actual signed upgrade stages intentionally skipped on source-only branch. No release APK built.
