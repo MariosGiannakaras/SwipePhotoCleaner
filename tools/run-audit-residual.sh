@@ -136,7 +136,7 @@ run_method() {
     # Retain exact bounded synthetic observation lines even on a failed method.
     adb logcat -d -v brief -s SPC_AUDIT_A11Y:I SPC_A05_PERF:I SPC_AUDIT_TIMEOUT:I SPC_BATCH_NOTIFICATION:I SPC_M07_GESTURE:I ActivityManager:I '*:S' |
         tr -d '\r' > "$out/$flag.log" || return 1
-    grep -E 'AUDIT_(ORIGINAL_RETRY_CONTRAST|ORIGINAL_RETRY_PASS|EDITOR_IME_TARGET|NAV_MODE|REVIEW_SAFE|DENSE_ANALYSIS_OBSERVED|DENSE_ANALYSIS_PASS|REVIEW_2X_PASS|COMPARE_2X_PASS|COMPARE_2X_STAGE|COMPARE_SCROLL|COMPARE_LANDSCAPE_WINDOW|COMPARE_LANDSCAPE_ACTION|COMPARE_LANDSCAPE_FOCUS|COMPARE_LANDSCAPE_OBSERVED|COMPARE_LANDSCAPE_PASS|COMPARE_SHORT_HEADER_PASS|PHOTO_CONTRAST|PHOTO_CONTRAST_COMPLETE|LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|ALIAS_OWNER_OBSERVED|ALIAS_OWNER_COMPLETE|LANDSCAPE_EDITOR_OBSERVED|LANDSCAPE_EDITOR_COMPLETE|LANDSCAPE_IME_NOTICE|LANDSCAPE_SCROLL|EDITOR_PATH|EDITOR_PATH_AFTER_TEXT|EDITOR_PATH_FAILURE|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 80 || true
+    grep -E 'AUDIT_(RETRY_MEDIA_ACCESS|RETRY_REGRESSION_PASS|ORIGINAL_RETRY_CONTRAST|ORIGINAL_RETRY_PASS|EDITOR_IME_TARGET|NAV_MODE|REVIEW_SAFE|DENSE_ANALYSIS_OBSERVED|DENSE_ANALYSIS_PASS|REVIEW_2X_PASS|COMPARE_2X_PASS|COMPARE_2X_STAGE|COMPARE_SCROLL|COMPARE_LANDSCAPE_WINDOW|COMPARE_LANDSCAPE_ACTION|COMPARE_LANDSCAPE_FOCUS|COMPARE_LANDSCAPE_OBSERVED|COMPARE_LANDSCAPE_PASS|COMPARE_SHORT_HEADER_PASS|PHOTO_CONTRAST|PHOTO_CONTRAST_COMPLETE|LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|ALIAS_OWNER_OBSERVED|ALIAS_OWNER_COMPLETE|LANDSCAPE_EDITOR_OBSERVED|LANDSCAPE_EDITOR_COMPLETE|LANDSCAPE_IME_NOTICE|LANDSCAPE_SCROLL|EDITOR_PATH|EDITOR_PATH_AFTER_TEXT|EDITOR_PATH_FAILURE|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 80 || true
     # Retain exactly one bounded synthetic failure image from each failed
     # method. No screenshot is a substitute for the instrumentation oracle.
     if [[ -n "$screen" ]] && adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png"; then
@@ -179,53 +179,16 @@ run_method() {
     return "$rc"
 }
 if [[ "$lane" == audit-accessibility ]]; then
-    failed=0
-    # G-UX-09 shared component raster and actual unreadable-card recovery,
-    # before changing the guest font/navigation. Keep independent failures.
-    for visual in audit-original-retry-light audit-original-retry-dark; do
-        adb shell rm -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"
-    done
-    run_method "$app.ui.SwipeReleaseDeviceTest" acceptedSwipeRetainsOverlayUntilReleaseEndsIncludingLastPhoto spc_audit_original_retry || failed=1
-    [[ "$(grep -c 'AUDIT_ORIGINAL_RETRY_PASS cases=12 retries=6 hidden_when_ready=true' "$out/spc_audit_original_retry.log" || true)" == 1 ]] || failed=1
-    [[ "$(grep -c 'AUDIT_ORIGINAL_RETRY_CONTRAST theme=' "$out/spc_audit_original_retry.log" || true)" == 12 ]] || failed=1
-    for visual in audit-original-retry-light audit-original-retry-dark; do
-        if adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"; then
-            timeout 15s adb pull "/data/local/tmp/SwipePhotoCleanerM07/$visual.png" "$out/$visual.png" >/dev/null &&
-                python3 -c 'import sys; sys.path.insert(0,"tools"); from pathlib import Path; from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES; p=Path(sys.argv[1]); assert 100 < p.stat().st_size <= MAX_COMPACT_SOURCE_BYTES; emit_compact(sys.argv[2],p.read_bytes(),focused=True)' "$out/$visual.png" "${visual^^}" || failed=1
-        else
-            echo "AUDIT_VISUAL_NOT_CAPTURED $visual"
-            failed=1
-        fi
-    done
-    run_method "$app.ui.SwipeReleaseDeviceTest" unreadableReplacementCannotInheritThumbnailOrAcceptDecision spc_audit_retry_regression || failed=1
-    # Deliberately use a different real platform navigation configuration.
-    # Abort instead of silently running the already-verified gesture profile.
-    old_nav="$(active_nav)"
-    [[ "$old_nav" =~ ^com[.]android[.]internal[.]systemui[.]navbar[.][a-zA-Z0-9_]+$ ]]
-    adb shell cmd overlay list --user 0 android | tr -d '\r' | grep -Fx -e "[ ] $nav_target" -e "[x] $nav_target"
-    nav_changed=1
-    adb shell cmd overlay enable-exclusive --category --user 0 "$nav_target"
-    await_nav "$nav_target"
-    echo "AUDIT_NAV_OVERLAY old=$old_nav active=$(active_nav)"
-    # Inventory only: do not download or enable an unknown screen reader or
-    # represent UIAutomation as a TalkBack session.
-    echo "AUDIT_ACCESSIBILITY_SERVICES_BEGIN"
-    adb shell cmd package query-services --brief --user 0 -a android.accessibilityservice.AccessibilityService || echo "AUDIT_SERVICE_INVENTORY_UNAVAILABLE"
-    adb shell settings get secure enabled_accessibility_services || echo "AUDIT_ENABLED_SERVICES_UNAVAILABLE"
-    echo "AUDIT_ACCESSIBILITY_SERVICES_END speech=NOT_RUN"
-    old_font="$(adb shell settings get system font_scale | tr -d '\r')"
-    [[ "$old_font" == null || "$old_font" =~ ^[0-9]+([.][0-9]+)?$ ]]
-    font_changed=1
-    adb shell settings put system font_scale 2.0
-    [[ "$(adb shell settings get system font_scale | tr -d '\r')" == 2.0 ]]
-    # Retain exact EE Compare and Review PASS on unchanged owners; only the
-    # failed editor method needs a new alternate-navigation invocation.
-    run_method "$app.data.MediaStoreDeviceTest" pairEditorUiPreservesQueuedOldDestinationAcrossRestart spc_audit_landscape_editor || failed=1
-    [[ "$(grep -c 'AUDIT_NAV_MODE editor=0 font=2.0 landscape=true' "$out/spc_audit_landscape_editor.log" || true)" == 1 ]] || failed=1
-    [[ "$(grep -c 'AUDIT_LANDSCAPE_EDITOR_COMPLETE .*recovered=true footer_reachable=true other_field_reachable=true no_save=true queue_unchanged=true' "$out/spc_audit_landscape_editor.log" || true)" == 1 ]] || failed=1
-    [[ "$(grep -c 'AUDIT_EDITOR_IME_TARGET ' "$out/spc_audit_landscape_editor.log" || true)" == 1 ]] || failed=1
-    test "$failed" = 0
-    echo "AUDIT_RESIDUAL_RETRY_AND_EDITOR_COMPLETE methods=3"
+    # EG verified G-UX-09 raster and alternate-navigation editor. Retest
+    # only the failed SVG/identity regression under its explicit fixture grant.
+    visual=sort-svg-preview
+    adb shell rm -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"
+    run_method "$app.ui.SwipeReleaseDeviceTest" unreadableReplacementCannotInheritThumbnailOrAcceptDecision spc_audit_retry_regression
+    [[ "$(grep -c 'AUDIT_RETRY_MEDIA_ACCESS before=.* after=FULL' "$out/spc_audit_retry_regression.log" || true)" == 1 ]]
+    [[ "$(grep -c 'AUDIT_RETRY_REGRESSION_PASS unreadable_rejected=true replacement=true svg=true info_return=true original_bytes=true accepted=2' "$out/spc_audit_retry_regression.log" || true)" == 1 ]]
+    timeout 15s adb pull "/data/local/tmp/SwipePhotoCleanerM07/$visual.png" "$out/$visual.png" >/dev/null
+    python3 -c 'import sys; sys.path.insert(0,"tools"); from pathlib import Path; from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES; p=Path(sys.argv[1]); assert 100 < p.stat().st_size <= MAX_COMPACT_SOURCE_BYTES; emit_compact(sys.argv[2],p.read_bytes(),focused=True)' "$out/$visual.png" "${visual^^}"
+    echo "AUDIT_RESIDUAL_RETRY_REGRESSION_COMPLETE methods=1"
 elif [[ "$lane" == audit-performance ]]; then
     run_method "$app.data.MediaPerformanceDeviceTest" boundedProviderScanThumbnailAndVerifiedMoveCosts spc_audit_dense_analysis
     [[ "$(grep -c 'AUDIT_DENSE_ANALYSIS_OBSERVED rows=96 ' "$out/spc_audit_dense_analysis.log" || true)" == 1 ]]

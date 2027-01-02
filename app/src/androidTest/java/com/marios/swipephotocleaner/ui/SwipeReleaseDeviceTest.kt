@@ -568,6 +568,25 @@ class SwipeReleaseDeviceTest {
     }
 
     @Test fun unreadableReplacementCannotInheritThumbnailOrAcceptDecision() {
+        // This isolated regression starts with a newly installed APK, unlike
+        // the connected-extra lane where earlier fixture methods grant access.
+        // Owned JPEG thumbnails can succeed without broad read permission;
+        // the production SVG fallback explicitly requires scoped photo access.
+        if (InstrumentationRegistry.getArguments().getString("spc_audit_retry_regression") == "true") {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val context = instrumentation.targetContext
+            val before = com.marios.swipephotocleaner.data.mediaReadAccess(context,
+                com.marios.swipephotocleaner.core.MediaKind.PHOTO)
+            val permission = if (android.os.Build.VERSION.SDK_INT >= 33)
+                android.Manifest.permission.READ_MEDIA_IMAGES else android.Manifest.permission.READ_EXTERNAL_STORAGE
+            if (before != com.marios.swipephotocleaner.data.MediaAccess.FULL)
+                instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+            val after = com.marios.swipephotocleaner.data.mediaReadAccess(context,
+                com.marios.swipephotocleaner.core.MediaKind.PHOTO)
+            assertEquals("Isolated authorized photo regression prerequisite",
+                com.marios.swipephotocleaner.data.MediaAccess.FULL, after)
+            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_RETRY_MEDIA_ACCESS before=$before after=$after")
+        }
         val first = decodedFixture("identity-blue.jpg", android.graphics.Color.BLUE)
         val unreadable = photo(999)
         val current = mutableStateOf<GalleryPhoto?>(first)
@@ -760,6 +779,8 @@ class SwipeReleaseDeviceTest {
         swipeDevice(.2f, .5f, .8f, .5f)
         compose.runOnIdle { assertEquals(2, accepted) }
         assertTrue(requireNotNull(resolver.openInputStream(vectorUri)).use { it.readBytes() }.contentEquals(vectorBytes))
+        if (InstrumentationRegistry.getArguments().getString("spc_audit_retry_regression") == "true")
+            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_RETRY_REGRESSION_PASS unreadable_rejected=true replacement=true svg=true info_return=true original_bytes=true accepted=2")
 
     }
 
