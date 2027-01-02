@@ -8317,6 +8317,190 @@ class MediaStoreDeviceTest {
         }
     }
 
+    /**
+     * Independent service-driven Review probe on disposable synthetic media.
+     * Keep TalkBack running while observing native focus. Do not equate event
+     * payloads with audible speech, or perform the positive Move confirmation.
+     */
+    private fun auditTalkBackReview() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val component = "com.google.android.marvin.talkback/.TalkBackService"
+        val manager = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        fun shell(command: String): String =
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
+                .bufferedReader().use { it.readText().trim() }
+        val oldServices = shell("settings get secure enabled_accessibility_services")
+        val oldEnabled = shell("settings get secure accessibility_enabled")
+        assertTrue("Disposable guest must start without another enabled service",
+            oldServices == "null" || oldServices.isEmpty())
+        fun restore(key: String, value: String) {
+            if (value == "null") shell("settings delete secure $key")
+            else shell("settings put secure $key '$value'")
+            assertEquals("Restore guest accessibility setting $key", value,
+                shell("settings get secure $key"))
+        }
+        fun serviceActive(): Boolean =
+            manager.isEnabled && manager.isTouchExplorationEnabled &&
+                manager.getEnabledAccessibilityServiceList(
+                    android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                    .any { android.content.ComponentName.unflattenFromString(it.id) ==
+                        android.content.ComponentName.unflattenFromString(component) }
+        fun awaitState(label: String, timeout: Long = 12_000, predicate: () -> Boolean) {
+            val end = SystemClock.uptimeMillis() + timeout
+            while (SystemClock.uptimeMillis() < end) {
+                if (predicate()) return
+                SystemClock.sleep(150)
+            }
+            val root = freshNativeRoot(automation)
+            val pkg = try { root?.packageName?.toString() } finally { root?.recycle() }
+            error("$label not observed; activePackage=$pkg serviceActive=${serviceActive()}")
+        }
+        data class Focus(val tag: String, val label: String, val role: String,
+            val bounds: Rect, val actionable: Boolean, val visible: Boolean) {
+            val key: String get() = "$tag|$label|$role|$bounds"
+        }
+        fun focus(): Focus? {
+            val root = freshNativeRoot(automation) ?: return null
+            try {
+                if (root.packageName?.toString() != context.packageName) return null
+                val node = root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) ?: return null
+                try {
+                    val bounds = Rect().also { node.getBoundsInScreen(it) }
+                    var tag = node.viewIdResourceName.orEmpty()
+                    var actionable = node.isClickable && node.isEnabled
+                    var parent = node.parent
+                    var depth = 0
+                    while (parent != null && depth++ < 5) {
+                        val p = parent
+                        if (tag.isEmpty()) tag = p.viewIdResourceName.orEmpty()
+                        actionable = actionable || (p.isClickable && p.isEnabled)
+                        parent = p.parent
+                        p.recycle()
+                    }
+                    parent?.recycle()
+                    val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString(),
+                        node.stateDescription?.toString()).joinToString(" | ")
+                    return Focus(tag, label, node.className?.toString().orEmpty(), bounds,
+                        actionable, node.isVisibleToUser)
+                } finally { node.recycle() }
+            } finally { root.recycle() }
+        }
+        fun textPresent(text: String): Boolean {
+            val root = freshNativeRoot(automation) ?: return false
+            try {
+                if (root.packageName?.toString() != context.packageName) return false
+                val matches = root.findAccessibilityNodeInfosByText(text)
+                return try {
+                    matches.any { it.isVisibleToUser &&
+                        (it.text?.toString() == text || it.contentDescription?.toString() == text) }
+                } finally { matches.forEach { it.recycle() } }
+            } finally { root.recycle() }
+        }
+        val dm = context.resources.displayMetrics
+        val w = dm.widthPixels
+        val h = dm.heightPixels
+        fun swipe(forward: Boolean) {
+            val x1 = if (forward) w * 3 / 10 else w * 7 / 10
+            val x2 = if (forward) w * 7 / 10 else w * 3 / 10
+            shell("input touchscreen swipe $x1 ${h/2} $x2 ${h/2} 180")
+            SystemClock.sleep(450)
+        }
+        fun observe(stage: String): Focus? = focus()?.also {
+            Log.i("SPC_AUDIT_A11Y", "AUDIT_TALKBACK_FOCUS stage=$stage tag=${it.tag} label=${it.label} role=${it.role} visible=${it.visible} actionable=${it.actionable} bounds=${it.bounds}")
+        }
+        fun matches(f: Focus?, tag: String, label: String): Boolean =
+            f != null && f.visible && f.actionable && !f.bounds.isEmpty &&
+                (f.tag == tag || f.label.split(" | ").any { it == label }) &&
+                f.label.split(" | ").any { it == label }
+        fun reach(tag: String, label: String): Focus {
+            // Search via service navigation only; no ACTION_ACCESSIBILITY_FOCUS
+            // or ACTION_CLICK fallback. Both directions are bounded.
+            for (direction in listOf(true, false)) {
+                val seen = mutableSetOf<String>()
+                var repeats = 0
+                for (step in 0 until 22) {
+                    val f = observe("$tag-${if (direction) "next" else "previous"}-$step")
+                    if (matches(f, tag, label)) return requireNotNull(f)
+                    if (f != null && !seen.add(f.key)) repeats++ else repeats = 0
+                    if (repeats >= 3) break
+                    swipe(direction)
+                }
+            }
+            error("Service traversal did not reach exact $tag/$label")
+        }
+        fun activate(tag: String, label: String) {
+            val f = reach(tag,label)
+            assertTrue("TalkBack must still be active before activation", serviceActive())
+            assertTrue("Focused action must remain visible", matches(focus(), tag,label))
+            val x = w/2f
+            val y = h/2f
+            repeat(2) {
+                val down = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+                    event.source = InputDevice.SOURCE_TOUCHSCREEN
+                    try { assertTrue("Inject actual double-tap gesture", automation.injectInputEvent(event, true)) }
+                    finally { event.recycle() }
+                    SystemClock.sleep(35)
+                }
+                SystemClock.sleep(55)
+            }
+            Log.i("SPC_AUDIT_A11Y", "AUDIT_TALKBACK_ACTIVATE tag=$tag label=$label bounds=${f.bounds}")
+        }
+        val events = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val count = AtomicInteger()
+        val dir = "/data/local/tmp/SwipePhotoCleanerM07"
+        fun capture(name: String) {
+            shell("mkdir -p $dir; screencap -p $dir/$name.png")
+        }
+        try {
+            shell("settings put secure enabled_accessibility_services $component")
+            shell("settings put secure accessibility_enabled 1")
+            awaitState("Actual enabled TalkBack and touch exploration", 25_000) { serviceActive() }
+            Log.i("SPC_AUDIT_A11Y", "AUDIT_TALKBACK_ACTIVE component=$component touch_exploration=true speech=NOT_MEASURED")
+            awaitState("Review remains the active application window", 20_000) { textPresent("1 pending photo") }
+            automation.setOnAccessibilityEventListener { event ->
+                if (event.packageName?.toString() == context.packageName &&
+                    event.eventType in listOf(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
+                        android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                        android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+                        android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT) &&
+                    count.incrementAndGet() <= 100) {
+                    val source = event.source
+                    try {
+                        events.add("type=${event.eventType} content=${event.contentChangeTypes} tag=${source?.viewIdResourceName} text=${event.text} live=${source?.liveRegion}")
+                    } finally { source?.recycle() }
+                }
+            }
+            activate("reviewSelectionToggle","Select")
+            awaitState("Selection mode entered") { textPresent("Select all") }
+            activate("reviewSelectAll","Select all")
+            awaitState("One selected") { textPresent("1 selected") }
+            reach("reviewExecute:move","Move (1)")
+            capture("audit-talkback-review")
+            activate("reviewExecute:move","Move (1)")
+            awaitState("Local confirmation") { textPresent("Move photos?") }
+            reach("reviewConfirmContinue","Continue")
+            capture("audit-talkback-continue")
+            reach("reviewConfirmCancel","Cancel")
+            capture("audit-talkback-cancel")
+            activate("reviewConfirmCancel","Cancel")
+            awaitState("Return to selected Review") { textPresent("1 selected") && textPresent("Move (1)") }
+            reach("reviewExecute:move","Move (1)")
+            assertTrue("TalkBack must remain active throughout", serviceActive())
+            Log.i("SPC_AUDIT_A11Y", "AUDIT_TALKBACK_REVIEW_COMPLETE selection=true modal_continue_reached=true cancel=true returned=true speech=NOT_MEASURED")
+        } catch (failure: Throwable) {
+            runCatching { capture("audit-talkback-failure") }
+            throw failure
+        } finally {
+            automation.setOnAccessibilityEventListener(null)
+            events.forEach { Log.i("SPC_AUDIT_A11Y", "AUDIT_TALKBACK_EVENT $it") }
+            restore("enabled_accessibility_services", oldServices)
+            restore("accessibility_enabled", oldEnabled)
+        }
+    }
+
     @Test fun actualReviewPreviewSelectionAndCancelledBatchKeepsOriginalImage() = runBlocking {
         val uri = create("m06_review_preview_${System.nanoTime()}.jpg")
         val initialBytes = bytes(uri)
@@ -8344,6 +8528,14 @@ class MediaStoreDeviceTest {
                 assertNotNull("Review header should show destination name, not full path",
                     device.wait(Until.findObject(By.text("M06PreviewRight")), 8000))
                 awaitBlueReviewTile(device, uri, "review-populated")
+                if (InstrumentationRegistry.getArguments().getString("spc_audit_talkback_review") == "true") {
+                    auditTalkBackReview()
+                    assertEquals(pendingEntry, dao.pendingFor(uri.toString()))
+                    assertEquals(origin, metadata(uri).path)
+                    assertArrayEquals(initialBytes, bytes(uri))
+                    Log.i("SPC_AUDIT_A11Y", "AUDIT_TALKBACK_INTEGRITY original_unchanged=true queue_unchanged=true")
+                    return@runBlocking
+                }
                 if (InstrumentationRegistry.getArguments().getString("spc_audit_review_2x") == "true") {
                     scenario.onActivity { assertEquals(2f, it.resources.configuration.fontScale, .01f) }
                     val threeButton = InstrumentationRegistry.getArguments().getString("spc_audit_three_button") == "true"

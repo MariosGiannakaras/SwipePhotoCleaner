@@ -110,6 +110,7 @@ run_method() {
         spc_audit_burst) screen=audit-burst-failure ;;
         spc_audit_compact_editor) screen=audit-editor-failure ;;
         spc_audit_landscape_editor) screen=audit-landscape-editor-ime ;;
+        spc_audit_talkback_review) screen=audit-talkback-failure ;;
         spc_editor_normal_save) screen=pair-editor-fields-diagnostic ;;
         spc_audit_compare_2x) screen=audit-compare-large-failure ;;
         spc_audit_compare_landscape) screen=audit-compare-landscape-failure ;;
@@ -136,7 +137,7 @@ run_method() {
     # Retain exact bounded synthetic observation lines even on a failed method.
     adb logcat -d -v brief -s SPC_AUDIT_A11Y:I SPC_A05_PERF:I SPC_AUDIT_TIMEOUT:I SPC_BATCH_NOTIFICATION:I SPC_M07_GESTURE:I ActivityManager:I '*:S' |
         tr -d '\r' > "$out/$flag.log" || return 1
-    grep -E 'AUDIT_(RETRY_MEDIA_ACCESS|RETRY_REGRESSION_PASS|ORIGINAL_RETRY_CONTRAST|ORIGINAL_RETRY_PASS|EDITOR_IME_TARGET|NAV_MODE|REVIEW_SAFE|DENSE_ANALYSIS_OBSERVED|DENSE_ANALYSIS_PASS|REVIEW_2X_PASS|COMPARE_2X_PASS|COMPARE_2X_STAGE|COMPARE_SCROLL|COMPARE_LANDSCAPE_WINDOW|COMPARE_LANDSCAPE_ACTION|COMPARE_LANDSCAPE_FOCUS|COMPARE_LANDSCAPE_OBSERVED|COMPARE_LANDSCAPE_PASS|COMPARE_SHORT_HEADER_PASS|PHOTO_CONTRAST|PHOTO_CONTRAST_COMPLETE|LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|ALIAS_OWNER_OBSERVED|ALIAS_OWNER_COMPLETE|LANDSCAPE_EDITOR_OBSERVED|LANDSCAPE_EDITOR_COMPLETE|LANDSCAPE_IME_NOTICE|LANDSCAPE_SCROLL|EDITOR_PATH|EDITOR_PATH_AFTER_TEXT|EDITOR_PATH_FAILURE|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 80 || true
+    grep -E 'AUDIT_(TALKBACK_ACTIVE|TALKBACK_FOCUS|TALKBACK_ACTIVATE|TALKBACK_REVIEW_COMPLETE|TALKBACK_INTEGRITY|TALKBACK_EVENT|RETRY_MEDIA_ACCESS|RETRY_REGRESSION_PASS|ORIGINAL_RETRY_CONTRAST|ORIGINAL_RETRY_PASS|EDITOR_IME_TARGET|NAV_MODE|REVIEW_SAFE|DENSE_ANALYSIS_OBSERVED|DENSE_ANALYSIS_PASS|REVIEW_2X_PASS|COMPARE_2X_PASS|COMPARE_2X_STAGE|COMPARE_SCROLL|COMPARE_LANDSCAPE_WINDOW|COMPARE_LANDSCAPE_ACTION|COMPARE_LANDSCAPE_FOCUS|COMPARE_LANDSCAPE_OBSERVED|COMPARE_LANDSCAPE_PASS|COMPARE_SHORT_HEADER_PASS|PHOTO_CONTRAST|PHOTO_CONTRAST_COMPLETE|LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|ALIAS_OWNER_OBSERVED|ALIAS_OWNER_COMPLETE|LANDSCAPE_EDITOR_OBSERVED|LANDSCAPE_EDITOR_COMPLETE|LANDSCAPE_IME_NOTICE|LANDSCAPE_SCROLL|EDITOR_PATH|EDITOR_PATH_AFTER_TEXT|EDITOR_PATH_FAILURE|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 260 || true
     # Retain exactly one bounded synthetic failure image from each failed
     # method. No screenshot is a substitute for the instrumentation oracle.
     if [[ -n "$screen" ]] && adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png"; then
@@ -179,16 +180,16 @@ run_method() {
     return "$rc"
 }
 if [[ "$lane" == audit-accessibility ]]; then
-    # EG verified G-UX-09 raster and alternate-navigation editor. Retest
-    # only the failed SVG/identity regression under its explicit fixture grant.
-    visual=sort-svg-preview
-    adb shell rm -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"
-    run_method "$app.ui.SwipeReleaseDeviceTest" unreadableReplacementCannotInheritThumbnailOrAcceptDecision spc_audit_retry_regression
-    [[ "$(grep -c 'AUDIT_RETRY_MEDIA_ACCESS before=.* after=FULL' "$out/spc_audit_retry_regression.log" || true)" == 1 ]]
-    [[ "$(grep -c 'AUDIT_RETRY_REGRESSION_PASS unreadable_rejected=true replacement=true svg=true info_return=true original_bytes=true accepted=2' "$out/spc_audit_retry_regression.log" || true)" == 1 ]]
-    timeout 15s adb pull "/data/local/tmp/SwipePhotoCleanerM07/$visual.png" "$out/$visual.png" >/dev/null
-    python3 -c 'import sys; sys.path.insert(0,"tools"); from pathlib import Path; from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES; p=Path(sys.argv[1]); assert 100 < p.stat().st_size <= MAX_COMPACT_SOURCE_BYTES; emit_compact(sys.argv[2],p.read_bytes(),focused=True)' "$out/$visual.png" "${visual^^}"
-    echo "AUDIT_RESIDUAL_RETRY_REGRESSION_COMPLETE methods=1"
+    # Independent service-driven probe, no production changes and no APK delivery.
+    run_method "$app.data.MediaStoreDeviceTest" actualReviewPreviewSelectionAndCancelledBatchKeepsOriginalImage spc_audit_talkback_review
+    [[ "$(grep -c 'AUDIT_TALKBACK_ACTIVE .*touch_exploration=true speech=NOT_MEASURED' "$out/spc_audit_talkback_review.log" || true)" == 1 ]]
+    [[ "$(grep -c 'AUDIT_TALKBACK_REVIEW_COMPLETE selection=true modal_continue_reached=true cancel=true returned=true speech=NOT_MEASURED' "$out/spc_audit_talkback_review.log" || true)" == 1 ]]
+    [[ "$(grep -c 'AUDIT_TALKBACK_INTEGRITY original_unchanged=true queue_unchanged=true' "$out/spc_audit_talkback_review.log" || true)" == 1 ]]
+    for visual in audit-talkback-review audit-talkback-continue audit-talkback-cancel; do
+        timeout 15s adb pull "/data/local/tmp/SwipePhotoCleanerM07/$visual.png" "$out/$visual.png" >/dev/null
+        python3 -c 'import sys; sys.path.insert(0,"tools"); from pathlib import Path; from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES; p=Path(sys.argv[1]); assert 100 < p.stat().st_size <= MAX_COMPACT_SOURCE_BYTES; emit_compact(sys.argv[2],p.read_bytes(),focused=True)' "$out/$visual.png" "${visual^^}"
+    done
+    echo "AUDIT_RESIDUAL_TALKBACK_COMPLETE methods=1 speech=NOT_MEASURED"
 elif [[ "$lane" == audit-performance ]]; then
     run_method "$app.data.MediaPerformanceDeviceTest" boundedProviderScanThumbnailAndVerifiedMoveCosts spc_audit_dense_analysis
     [[ "$(grep -c 'AUDIT_DENSE_ANALYSIS_OBSERVED rows=96 ' "$out/spc_audit_dense_analysis.log" || true)" == 1 ]]
