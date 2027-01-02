@@ -4208,7 +4208,7 @@ class SimilarityDeviceTest {
                 bounds.height() > height || viewport.contains(bounds)) return false
             val overflow = when {
                 bounds.bottom > viewport.bottom -> bounds.bottom - viewport.bottom
-                bounds.top < viewport.top -> bounds.top - viewport.top
+                bounds.top < viewport.top -> viewport.top - bounds.top
                 else -> return false
             }
             val downList = bounds.bottom > viewport.bottom
