@@ -3424,7 +3424,36 @@ class MediaStoreDeviceTest {
     private fun auditExactEditorPath(device: UiDevice, side: String, expected: String, stage: String): UiObject2 {
         val tag = "pairEditor${side}Path"
         try {
-            val node = pairEditorControl(device, By.res(tag), stage)
+            var node = pairEditorControl(device, By.res(tag), stage)
+            if (stage == "landscape_before_ime" &&
+                InstrumentationRegistry.getArguments().getString("spc_audit_three_button") == "true") {
+                // In the alternate nav profile a 10px clipped strip satisfied
+                // the old center-in-list helper but was not a usable tap.
+                // Reveal a real touch target before the single IME-opening tap.
+                val minPx = (48 * context.resources.displayMetrics.density).toInt() - 1
+                val deadline = SystemClock.uptimeMillis() + 15_000
+                var ready = false
+                for (step in 0 until 8) {
+                    if (SystemClock.uptimeMillis() >= deadline) break
+                    val viewport = requireNotNull(device.findObject(By.res("pairEditorForm"))).visibleBounds
+                    node = pairEditorControl(device, By.res(tag), stage)
+                    val bounds = node.visibleBounds
+                    if (viewport.contains(bounds) && bounds.height() >= minPx &&
+                        bounds.width() >= minPx) {
+                        ready = true
+                        Log.i("SPC_AUDIT_A11Y", "AUDIT_EDITOR_IME_TARGET step=$step bounds=$bounds viewport=$viewport min_px=$minPx")
+                        break
+                    }
+                    val downList = bounds.centerY() >= viewport.centerY()
+                    val x = viewport.left + minOf(8, viewport.width() / 2)
+                    val top = viewport.top + viewport.height() / 4
+                    val bottom = viewport.bottom - viewport.height() / 4
+                    assertTrue("Reveal clipped editor field", device.swipe(x,
+                        if (downList) bottom else top, x, if (downList) top else bottom, 24))
+                    SystemClock.sleep(300)
+                }
+                assertTrue("Exact editor field must expose a usable touch target before IME tap", ready)
+            }
             val actual = node.text
             val bounds = node.visibleBounds
             Log.i("SPC_AUDIT_A11Y", "AUDIT_EDITOR_PATH stage=$stage tag=$tag text=$actual " +

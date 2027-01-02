@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.graphics.Rect
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,6 +20,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.PhotoDecodeGeometry
 import com.marios.swipephotocleaner.core.PhotoDecodeRegion
@@ -166,7 +169,10 @@ internal fun OriginalDetailOverlay(frame: OriginalFrame?, zoom: Float, pan: Offs
 
 @Composable
 internal fun OriginalDecodeRetry(failed: Boolean, retry: () -> Unit, modifier: Modifier = Modifier) {
-    if (failed) Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    // A thumbnail/base image may still be visible when the original/detail
+    // fails. Keep the existing recovery action legible independently of it.
+    if (failed) Row(modifier.background(Color(0xFF202124), RoundedCornerShape(6.dp))
+        .padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Original unavailable", color = Color.White)
         TextButton(onClick = retry) { Text("Retry", color = Color.White) }
     }
