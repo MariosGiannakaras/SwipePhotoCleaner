@@ -8324,9 +8324,10 @@ class MediaStoreDeviceTest {
      */
     private fun auditTalkBackReview() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val automation = instrumentation.getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val automation = requireNotNull(instrumentation.getUiAutomation(
+            android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES))
         val component = "com.google.android.marvin.talkback/.TalkBackService"
-        val manager = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        val manager = requireNotNull(context.getSystemService(android.view.accessibility.AccessibilityManager::class.java))
         fun shell(command: String): String =
             android.os.ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
                 .bufferedReader().use { it.readText().trim() }
@@ -8467,10 +8468,12 @@ class MediaStoreDeviceTest {
                         android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
                         android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT) &&
                     count.incrementAndGet() <= 100) {
-                    val source = event.source
-                    try {
-                        events.add("type=${event.eventType} content=${event.contentChangeTypes} tag=${source?.viewIdResourceName} text=${event.text} live=${source?.liveRegion}")
-                    } finally { source?.recycle() }
+                    runCatching {
+                        val source = event.source
+                        try {
+                            events.add("type=${event.eventType} content=${event.contentChangeTypes} tag=${source?.viewIdResourceName} text=${event.text} live=${source?.liveRegion}")
+                        } finally { source?.recycle() }
+                    }.onFailure { events.add("source_unavailable=${it.javaClass.simpleName}") }
                 }
             }
             activate("reviewSelectionToggle","Select")
@@ -8496,8 +8499,9 @@ class MediaStoreDeviceTest {
         } finally {
             automation.setOnAccessibilityEventListener(null)
             events.forEach { Log.i("SPC_AUDIT_A11Y", "AUDIT_TALKBACK_EVENT $it") }
-            restore("enabled_accessibility_services", oldServices)
-            restore("accessibility_enabled", oldEnabled)
+            try { restore("enabled_accessibility_services", oldServices) }
+            finally { restore("accessibility_enabled", oldEnabled) }
+            Log.i("SPC_AUDIT_A11Y", "AUDIT_TALKBACK_RESTORE service_settings=true")
         }
     }
 
