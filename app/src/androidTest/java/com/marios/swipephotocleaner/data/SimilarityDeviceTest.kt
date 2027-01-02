@@ -4280,6 +4280,9 @@ class SimilarityDeviceTest {
                 view.getLocationOnScreen(xy)
                 val navId = activity.resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
                 val nav = if (navId == 0) -1 else activity.resources.getInteger(navId)
+                if (InstrumentationRegistry.getArguments().getString("spc_audit_three_button") == "true") {
+                    assertEquals("Actual three-button navigation resource", 0, nav)
+                }
                 safe = Rect(xy[0]+insets.left, xy[1]+insets.top,
                     xy[0]+view.width-insets.right, xy[1]+view.height-insets.bottom)
                 assertEquals(2f, activity.resources.configuration.fontScale, .01f)
@@ -4346,6 +4349,14 @@ class SimilarityDeviceTest {
                     device.waitForIdle()
                     focusSample("modal-tab-$i")?.let { tag ->
                         if (focusTags.add(tag) && focusTags.size == 1) capture("audit-compare-landscape-focus")
+                    }
+                }
+            }
+            if (InstrumentationRegistry.getArguments().getString("spc_audit_three_button") == "true") {
+                repeat(4) { i ->
+                    if (device.pressKeyCode(KeyEvent.KEYCODE_TAB, KeyEvent.META_SHIFT_ON)) {
+                        device.waitForIdle()
+                        focusSample("modal-reverse-tab-$i")?.let { focusTags.add(it) }
                     }
                 }
             }

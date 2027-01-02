@@ -3467,7 +3467,17 @@ class MediaStoreDeviceTest {
                             ready = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
                                 config.fontScale >= 1.99f
                         }
-                        if (ready && device.displayWidth > device.displayHeight) return
+                        if (ready && device.displayWidth > device.displayHeight) {
+                            if (InstrumentationRegistry.getArguments().getString("spc_audit_three_button") == "true") {
+                                scenario.onActivity { activity ->
+                                    val id = activity.resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
+                                    assertTrue("Navigation mode resource unavailable", id != 0)
+                                    assertEquals("Actual three-button navigation resource", 0, activity.resources.getInteger(id))
+                                }
+                                Log.i("SPC_AUDIT_A11Y", "AUDIT_NAV_MODE editor=0 font=2.0 landscape=true")
+                            }
+                            return
+                        }
                         SystemClock.sleep(120)
                     } while (SystemClock.uptimeMillis() < deadline)
                     fail("Actual landscape and 2x font configuration not applied")
@@ -8307,22 +8317,43 @@ class MediaStoreDeviceTest {
                 awaitBlueReviewTile(device, uri, "review-populated")
                 if (InstrumentationRegistry.getArguments().getString("spc_audit_review_2x") == "true") {
                     scenario.onActivity { assertEquals(2f, it.resources.configuration.fontScale, .01f) }
-                    val selectPoint = awaitNativeAction(device, "reviewSelectionToggle", "Select",
-                        enabled = true, minTargetDp = 48)
+                    val threeButton = InstrumentationRegistry.getArguments().getString("spc_audit_three_button") == "true"
+                    fun reviewAction(tag: String, label: String): Pair<Int, Int> {
+                        val point = awaitNativeAction(device, tag, label, enabled = true, minTargetDp = 48)
+                        if (threeButton) {
+                            var safe: Rect? = null
+                            scenario.onActivity { activity ->
+                                val decor = activity.window.decorView
+                                val insets = requireNotNull(decor.rootWindowInsets).getInsets(
+                                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                                val xy = IntArray(2)
+                                decor.getLocationOnScreen(xy)
+                                val navId = activity.resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
+                                assertTrue("Navigation mode resource unavailable", navId != 0)
+                                assertEquals("Actual three-button navigation resource", 0, activity.resources.getInteger(navId))
+                                safe = Rect(xy[0]+insets.left, xy[1]+insets.top,
+                                    xy[0]+decor.width-insets.right, xy[1]+decor.height-insets.bottom)
+                            }
+                            val bounds = requireNotNull(freshNativeNodes(setOf(tag))[tag]) { "Missing exact Review action $tag" }.bounds
+                            assertTrue("Review action outside safe area: $tag $bounds vs $safe",
+                                !bounds.isEmpty && requireNotNull(safe).contains(bounds))
+                            Log.i("SPC_AUDIT_A11Y", "AUDIT_REVIEW_SAFE tag=$tag bounds=$bounds safe=$safe nav_mode=0")
+                        }
+                        return point
+                    }
+                    val selectPoint = reviewAction("reviewSelectionToggle", "Select")
                     assertTrue(device.click(selectPoint.first, selectPoint.second))
-                    val allPoint = awaitNativeAction(device, "reviewSelectAll", "Select all",
-                        enabled = true, minTargetDp = 48)
+                    val allPoint = reviewAction("reviewSelectAll", "Select all")
                     assertTrue(device.click(allPoint.first, allPoint.second))
                     requireNotNull(device.wait(Until.findObject(By.res("reviewSelectionCount")
                         .text("1 selected")), 15_000))
-                    awaitReviewExecute(device, isTrash = false, count = 1)
+                    if (threeButton) reviewAction("reviewExecute:move", "Move (1)")
+                    else awaitReviewExecute(device, isTrash = false, count = 1)
                     captureVisualEvidence("audit-review-large-selected")
                     clickReviewExecute(device, isTrash = false, count = 1)
                     requireNotNull(device.wait(Until.findObject(By.text("Move photos?")), 15_000))
-                    awaitNativeAction(device, "reviewConfirmContinue", "Continue",
-                        enabled = true, minTargetDp = 48)
-                    val cancelPoint = awaitNativeAction(device, "reviewConfirmCancel", "Cancel",
-                        enabled = true, minTargetDp = 48)
+                    reviewAction("reviewConfirmContinue", "Continue")
+                    val cancelPoint = reviewAction("reviewConfirmCancel", "Cancel")
                     captureVisualEvidence("audit-review-large-consent")
                     assertTrue(device.click(cancelPoint.first, cancelPoint.second))
                     awaitReviewExecute(device, isTrash = false, count = 1)
