@@ -4192,11 +4192,46 @@ class SimilarityDeviceTest {
             }
             return try { visit(root) == true } finally { root.recycle() }
         }
+        // A page-sized native scroll can overshoot a control in the tall
+        // shared header. If its fresh rectangle is clipped, move a smaller
+        // distance in the direction required by that rectangle, even when
+        // opposite to the initial search direction. This is a real gesture;
+        // the same full-containment and enabled/clickable checks still apply.
+        fun refineClippedTarget(): Boolean {
+            val nodes = freshNativeNodes(setOf(listTag, tag))
+            val viewport = nodes[listTag]?.bounds ?: return false
+            val target = nodes[tag] ?: return false
+            val height = viewport.height()
+            val bounds = target.bounds
+            if (height < 16 || viewport.width() < 2 || !target.enabled ||
+                !target.clickable || bounds.height() <= 0 ||
+                bounds.height() > height || viewport.contains(bounds)) return false
+            val overflow = when {
+                bounds.bottom > viewport.bottom -> bounds.bottom - viewport.bottom
+                bounds.top < viewport.top -> bounds.top - viewport.top
+                else -> return false
+            }
+            val downList = bounds.bottom > viewport.bottom
+            val distance = (overflow + height / 12).coerceIn(height / 6, height / 2)
+            val x = viewport.left + minOf(10, viewport.width() / 2)
+            val start = viewport.top + if (downList) height * 3 / 4 else height / 4
+            val end = if (downList) start - distance else start + distance
+            val injected = device.swipe(x, start, x, end, 24)
+            android.util.Log.i("SPC_AUDIT_A11Y",
+                "AUDIT_COMPARE_REFINE owner=$listTag tag=$tag forward=$downList " +
+                    "viewport=$viewport target=$bounds distance=$distance injected=$injected")
+            return true
+        }
         if (observe("initial")) return
-        // Search forward first, without scrolling back to the initial state
-        // before preserving the deepest actual viewport and offset.
+        // Use the requested search direction until a fresh target rectangle
+        // provides better evidence. Keep the existing bounded search budget.
         for (i in 0 until 16) {
             if (SystemClock.uptimeMillis() >= deadline) break
+            if (refineClippedTarget()) {
+                SystemClock.sleep(300)
+                if (observe("refine-$i")) return
+                continue
+            }
             val moved = nativeScroll()
             SystemClock.sleep(300)
             if (observe("native-$i-$moved")) return
