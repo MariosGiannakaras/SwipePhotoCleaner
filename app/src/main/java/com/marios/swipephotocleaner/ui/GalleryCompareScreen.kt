@@ -231,153 +231,167 @@ internal fun GalleryCompareScreen(
         else start(ScanCacheMode.REUSE, request)
     }
     BackHandler { closeOrResults() }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
-        .semantics { testTagsAsResourceId = true } .testTag("galleryCompare")) {
-        Header("Compare", onBack = ::closeOrResults)
-        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box {
-                    CompactScopeButton(dateScope.dateFilterLabel(zone), onClick = { showDates = true }, enabled = !repairBusy,
-                        modifier = Modifier.testTag("galleryCompareDates"), icon = Icons.Default.DateRange)
-                    DropdownMenu(showDates, onDismissRequest = { showDates = false }) {
-                        SortRange.entries.filter { it != SortRange.SINCE_LAST }.forEach { item ->
-                            if (startsDateMenuSection(item)) HorizontalDivider()
-                            CompactMenuItem(text = { Text(item.label) },
-                                leadingIcon = { CompactMenuIcon(dateRangeMenuIcon(item)) },
-                                trailingIcon = { CompactMenuCheck(item == range) }, onClick = {
-                                showDates = false
-                                if (item == SortRange.CUSTOM) showCustomPeriod = true
-                                else {
-                                    if (range != item || periodStart != null || periodEnd != null) {
-                                        resetScope()
-                                        range = item; periodStart = null; periodEnd = null
-                                    }
+    val scopeControls: @Composable () -> Unit = {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box {
+                CompactScopeButton(dateScope.dateFilterLabel(zone), onClick = { showDates = true }, enabled = !repairBusy,
+                    modifier = Modifier.testTag("galleryCompareDates"), icon = Icons.Default.DateRange)
+                DropdownMenu(showDates, onDismissRequest = { showDates = false }) {
+                    SortRange.entries.filter { it != SortRange.SINCE_LAST }.forEach { item ->
+                        if (startsDateMenuSection(item)) HorizontalDivider()
+                        CompactMenuItem(text = { Text(item.label) },
+                            leadingIcon = { CompactMenuIcon(dateRangeMenuIcon(item)) },
+                            trailingIcon = { CompactMenuCheck(item == range) }, onClick = {
+                            showDates = false
+                            if (item == SortRange.CUSTOM) showCustomPeriod = true
+                            else {
+                                if (range != item || periodStart != null || periodEnd != null) {
+                                    resetScope()
+                                    range = item; periodStart = null; periodEnd = null
                                 }
-                            })
-                        }
-                    }
-                }
-                CompactScopeButton(if (noAlbumsSelected) "No albums selected" else if (allExcept) "All except ${folders.size}" else if (folders.isEmpty()) "All albums"
-                    else if (folders.size == 1) "1 album" else "${folders.size} albums",
-                    onClick = { showAlbums = true }, enabled = !repairBusy, modifier = Modifier.testTag("galleryCompareAlbums"),
-                    icon = Icons.Default.Folder)
-                if (offerRescan) androidx.compose.runtime.key(
-                    session.scopeRevision, photoAccess, videoAccess, originalAccess
-                ) {
-                    ScanOptionsMenu("comparisonRescan", onSelect = { mode -> rescan(mode) })
-                }
-                if (current != null && !session.showTools)
-                    TextButton(onClick = { session.showTools = true }, modifier = Modifier.testTag("comparisonTools")) {
-                        Text("Scan tools")
-                    }
-            }
-            accessNotice?.let { Text(it, style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (repairBusy) {
-                Text("Photo repair in progress. Wait for the verified result.", style = MaterialTheme.typography.bodyMedium)
-            } else if (refreshAfter != null) {
-                Text(if (galleryFailed) "Gallery refresh failed. No new scan started." else "Refreshing gallery before analysis…",
-                    modifier = Modifier.testTag("comparisonRefreshWaiting"))
-                if (galleryFailed) TextButton(onClick = { refreshAfter = galleryRevision; onRetry() }) { Text("Retry gallery") }
-                else LinearProgressIndicator(Modifier.fillMaxWidth())
-                CompactScanAction("Cancel scan", Icons.Default.Close, onClick = { refreshAfter = null },
-                    modifier = Modifier.testTag("comparisonCancelRefresh"))
-            } else if (!galleryReady) {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery") }
-                    else CircularProgressIndicator()
-                }
-            } else if (scan.input == key && scan.cancelled) {
-                Text("Scan cancelled. No files or decisions changed.", modifier = Modifier.testTag("similarityScanCancelled"))
-                val canRestart = applicable(session.combinedRequest)
-                if (!canRestart) Text("Not enough applicable files to restart this tool.",
-                    style = MaterialTheme.typography.bodySmall)
-                CompactScanAction("Start again", Icons.Default.Refresh,
-                    onClick = { start(session.combinedCacheMode, session.combinedRequest) },
-                    enabled = foreground && canRestart, modifier = Modifier.testTag("similarityStartAgain"))
-                TextButton(onClick = { scan.reset(); session.showTools = true },
-                    modifier = Modifier.testTag("comparisonCancelledTools")) { Text("Scan tools") }
-            } else if (scan.input == key && scan.failed) {
-                Text("Unable to complete analysis. No files changed.")
-                CompactScanAction("Retry scan", Icons.Default.Refresh, onClick = { rescan(ScanCacheMode.REUSE) })
-                TextButton(onClick = { scan.reset(); session.showTools = true }) { Text("Scan tools") }
-            } else if (scan.input == key && current == null) {
-                val progress = scan.progress
-                Text(if (session.combinedRequest == ComparisonRequest.ALL) "All comparison tools" else session.combinedRequest.label,
-                    style = MaterialTheme.typography.titleSmall)
-                Text(progress?.let { if (it.total > 0) "${it.detail} · ${it.done} / ${it.total}" else it.detail } ?: "Preparing comparison",
-                    modifier = Modifier.testTag("similarityProgress"))
-                CompareActivityProgress(progress, foreground)
-                Text("Stage progress · counts update as work completes.", style = MaterialTheme.typography.labelSmall)
-                val generation = scan.attemptGeneration
-                CompactScanAction("Cancel scan", Icons.Default.Close,
-                    onClick = { scan.cancel(key, generation) }, modifier = Modifier.testTag("similarityCancelScan"))
-                Text("Only the chosen accessible files are checked. No files are changed.", style = MaterialTheme.typography.bodySmall)
-            } else if (current != null && !session.showTools) {
-                Box(Modifier.weight(1f)) {
-                    SimilaritySheet(current, session, onOriginalAccess, isCurrent,
-                        actions = actions, burstUngroup = burstActions, onGroup = onSortGroup, sortEligibleByMode = sortEligibleByMode)
-                }
-            } else {
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                    .testTag("comparisonToolsList"),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        itemVerticalAlignment = Alignment.CenterVertically) {
-                        Text("$photoCount photos · ${scoped.size - photoCount} videos",
-                            style = MaterialTheme.typography.bodyMedium)
-                        Button(enabled = foreground && applicable(ComparisonRequest.ALL),
-                            onClick = { requestScan(ComparisonRequest.ALL) },
-                            modifier = Modifier.testTag("galleryCompareStart")) { Text("Run all") }
-                    }
-                    if (!applicable(ComparisonRequest.ALL)) Text("Not enough files to compare.",
-                        style = MaterialTheme.typography.bodySmall)
-                    else if (offerRescan && current == null) Text("Rescan to update matches.",
-                        style = MaterialTheme.typography.bodySmall)
-                    val tools = listOf(
-                        ComparisonRequest.EXACT to "Identical original photos and videos",
-                        ComparisonRequest.VISUAL to "Near-identical photos",
-                        ComparisonRequest.SIMILAR to "Related photos and scenes",
-                        ComparisonRequest.BURST to "Recognized burst sequences"
-                    )
-                    tools.forEach { (request, detail) ->
-                        val evidence = current?.evidenceFor(request)
-                        val groups = evidence?.groups?.size ?: 0
-                        val countLabel = if (groups == 1) "1 group" else "$groups groups"
-                        val status = when (evidence?.completion) {
-                            ComparisonCompletion.COMPLETE -> countLabel
-                            ComparisonCompletion.PARTIAL -> "$countLabel · incomplete"
-                            ComparisonCompletion.FAILED -> "Failed"
-                            ComparisonCompletion.NOT_APPLICABLE -> "Not applicable"
-                            ComparisonCompletion.NOT_RUN, null -> "Not scanned"
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                                Text(request.label, style = MaterialTheme.typography.titleSmall)
-                                Text(detail, style = MaterialTheme.typography.bodySmall)
-                                Text(status, style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.testTag("comparisonToolStatus:${request.name}"))
                             }
-                            if (evidence != null && evidence.completion != ComparisonCompletion.NOT_RUN)
-                                TextButton(onClick = {
-                                    session.category = request.category()
-                                    session.index = 0; session.offset = 0
-                                    session.showTools = false
-                                }, modifier = Modifier.testTag("comparisonView:${request.name}")) { Text("View") }
-                            TextButton(enabled = foreground && applicable(request),
-                                modifier = Modifier.testTag("comparisonScan:${request.name}"),
-                                onClick = { requestScan(request) }) { Text("Scan") }
-                        }
+                        })
                     }
-                    Text("Only the chosen accessible files are checked. No files are changed.",
+                }
+            }
+            CompactScopeButton(if (noAlbumsSelected) "No albums selected" else if (allExcept) "All except ${folders.size}" else if (folders.isEmpty()) "All albums"
+                else if (folders.size == 1) "1 album" else "${folders.size} albums",
+                onClick = { showAlbums = true }, enabled = !repairBusy, modifier = Modifier.testTag("galleryCompareAlbums"),
+                icon = Icons.Default.Folder)
+            if (offerRescan) androidx.compose.runtime.key(
+                session.scopeRevision, photoAccess, videoAccess, originalAccess
+            ) {
+                ScanOptionsMenu("comparisonRescan", onSelect = { mode -> rescan(mode) })
+            }
+            if (current != null && !session.showTools)
+                TextButton(onClick = { session.showTools = true }, modifier = Modifier.testTag("comparisonTools")) {
+                    Text("Scan tools")
+                }
+        }
+        accessNotice?.let { Text(it, style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
+        .semantics { testTagsAsResourceId = true }.testTag("galleryCompare")) {
+        Header("Compare", onBack = ::closeOrResults)
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+            // Base the adaptation on real remaining height after system insets
+            // and the Back header, not device identity or orientation.
+            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val shortWindow = maxHeight < 320.dp || (fontScale >= 1.5f && maxHeight < 440.dp)
+            val scrollResults = shortWindow && galleryReady && !repairBusy && refreshAfter == null &&
+                !(scan.input == key && (scan.cancelled || scan.failed)) &&
+                current != null && !session.showTools
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!scrollResults) scopeControls()
+                if (repairBusy) {
+                    Text("Photo repair in progress. Wait for the verified result.", style = MaterialTheme.typography.bodyMedium)
+                } else if (refreshAfter != null) {
+                    Text(if (galleryFailed) "Gallery refresh failed. No new scan started." else "Refreshing gallery before analysis…",
+                        modifier = Modifier.testTag("comparisonRefreshWaiting"))
+                    if (galleryFailed) TextButton(onClick = { refreshAfter = galleryRevision; onRetry() }) { Text("Retry gallery") }
+                    else LinearProgressIndicator(Modifier.fillMaxWidth())
+                    CompactScanAction("Cancel scan", Icons.Default.Close, onClick = { refreshAfter = null },
+                        modifier = Modifier.testTag("comparisonCancelRefresh"))
+                } else if (!galleryReady) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery") }
+                        else CircularProgressIndicator()
+                    }
+                } else if (scan.input == key && scan.cancelled) {
+                    Text("Scan cancelled. No files or decisions changed.", modifier = Modifier.testTag("similarityScanCancelled"))
+                    val canRestart = applicable(session.combinedRequest)
+                    if (!canRestart) Text("Not enough applicable files to restart this tool.",
                         style = MaterialTheme.typography.bodySmall)
-                    if (!originalAccess && photoAccess != MediaAccess.DENIED) {
-                        Text("Original access may be required to check all copies. No location is collected.",
+                    CompactScanAction("Start again", Icons.Default.Refresh,
+                        onClick = { start(session.combinedCacheMode, session.combinedRequest) },
+                        enabled = foreground && canRestart, modifier = Modifier.testTag("similarityStartAgain"))
+                    TextButton(onClick = { scan.reset(); session.showTools = true },
+                        modifier = Modifier.testTag("comparisonCancelledTools")) { Text("Scan tools") }
+                } else if (scan.input == key && scan.failed) {
+                    Text("Unable to complete analysis. No files changed.")
+                    CompactScanAction("Retry scan", Icons.Default.Refresh, onClick = { rescan(ScanCacheMode.REUSE) })
+                    TextButton(onClick = { scan.reset(); session.showTools = true }) { Text("Scan tools") }
+                } else if (scan.input == key && current == null) {
+                    val progress = scan.progress
+                    Text(if (session.combinedRequest == ComparisonRequest.ALL) "All comparison tools" else session.combinedRequest.label,
+                        style = MaterialTheme.typography.titleSmall)
+                    Text(progress?.let { if (it.total > 0) "${it.detail} · ${it.done} / ${it.total}" else it.detail } ?: "Preparing comparison",
+                        modifier = Modifier.testTag("similarityProgress"))
+                    CompareActivityProgress(progress, foreground)
+                    Text("Stage progress · counts update as work completes.", style = MaterialTheme.typography.labelSmall)
+                    val generation = scan.attemptGeneration
+                    CompactScanAction("Cancel scan", Icons.Default.Close,
+                        onClick = { scan.cancel(key, generation) }, modifier = Modifier.testTag("similarityCancelScan"))
+                    Text("Only the chosen accessible files are checked. No files are changed.", style = MaterialTheme.typography.bodySmall)
+                } else if (current != null && !session.showTools) {
+                    Box(Modifier.weight(1f)) {
+                        SimilaritySheet(current, session, onOriginalAccess, isCurrent,
+                            actions = actions, burstUngroup = burstActions, onGroup = onSortGroup,
+                            sortEligibleByMode = sortEligibleByMode,
+                            scrollingScopeControls = if (scrollResults) scopeControls else null)
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                        .testTag("comparisonToolsList"),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            itemVerticalAlignment = Alignment.CenterVertically) {
+                            Text("$photoCount photos · ${scoped.size - photoCount} videos",
+                                style = MaterialTheme.typography.bodyMedium)
+                            Button(enabled = foreground && applicable(ComparisonRequest.ALL),
+                                onClick = { requestScan(ComparisonRequest.ALL) },
+                                modifier = Modifier.testTag("galleryCompareStart")) { Text("Run all") }
+                        }
+                        if (!applicable(ComparisonRequest.ALL)) Text("Not enough files to compare.",
                             style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = onOriginalAccess, modifier = Modifier.testTag("duplicateOriginalAccess")) {
-                            Text("Allow original access")
+                        else if (offerRescan && current == null) Text("Rescan to update matches.",
+                            style = MaterialTheme.typography.bodySmall)
+                        val tools = listOf(
+                            ComparisonRequest.EXACT to "Identical original photos and videos",
+                            ComparisonRequest.VISUAL to "Near-identical photos",
+                            ComparisonRequest.SIMILAR to "Related photos and scenes",
+                            ComparisonRequest.BURST to "Recognized burst sequences"
+                        )
+                        tools.forEach { (request, detail) ->
+                            val evidence = current?.evidenceFor(request)
+                            val groups = evidence?.groups?.size ?: 0
+                            val countLabel = if (groups == 1) "1 group" else "$groups groups"
+                            val status = when (evidence?.completion) {
+                                ComparisonCompletion.COMPLETE -> countLabel
+                                ComparisonCompletion.PARTIAL -> "$countLabel · incomplete"
+                                ComparisonCompletion.FAILED -> "Failed"
+                                ComparisonCompletion.NOT_APPLICABLE -> "Not applicable"
+                                ComparisonCompletion.NOT_RUN, null -> "Not scanned"
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                                    Text(request.label, style = MaterialTheme.typography.titleSmall)
+                                    Text(detail, style = MaterialTheme.typography.bodySmall)
+                                    Text(status, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.testTag("comparisonToolStatus:${request.name}"))
+                                }
+                                if (evidence != null && evidence.completion != ComparisonCompletion.NOT_RUN)
+                                    TextButton(onClick = {
+                                        session.category = request.category()
+                                        session.index = 0; session.offset = 0
+                                        session.showTools = false
+                                    }, modifier = Modifier.testTag("comparisonView:${request.name}")) { Text("View") }
+                                TextButton(enabled = foreground && applicable(request),
+                                    modifier = Modifier.testTag("comparisonScan:${request.name}"),
+                                    onClick = { requestScan(request) }) { Text("Scan") }
+                            }
+                        }
+                        Text("Only the chosen accessible files are checked. No files are changed.",
+                            style = MaterialTheme.typography.bodySmall)
+                        if (!originalAccess && photoAccess != MediaAccess.DENIED) {
+                            Text("Original access may be required to check all copies. No location is collected.",
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = onOriginalAccess, modifier = Modifier.testTag("duplicateOriginalAccess")) {
+                                Text("Allow original access")
+                            }
                         }
                     }
                 }

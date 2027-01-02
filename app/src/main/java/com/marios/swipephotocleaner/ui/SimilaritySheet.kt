@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -244,7 +245,8 @@ internal fun SimilaritySheet(
     actions: ComparisonActions? = null,
     onGroup: ((SimilarityGroup) -> Unit)? = null,
     sortEligibleByMode: Map<String, Set<GalleryPhoto>> = emptyMap(),
-    burstUngroup: BurstUngroupActions? = null
+    burstUngroup: BurstUngroupActions? = null,
+    scrollingScopeControls: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -261,14 +263,35 @@ internal fun SimilaritySheet(
         kind = next
         interaction.category = next
     }
-    val resultListState = rememberLazyListState(session.index, session.offset)
-    LaunchedEffect(kind, resultListState, session) {
+    val shortWindow = scrollingScopeControls != null
+    val bursts = combinedResult.burst.groups
+    val groups = remember(kind, bursts, result) {
+        if (kind == SimilarityKind.BURST) bursts else result?.groups.orEmpty().filter { it.kind == kind }
+    }
+    val groupIndices = remember(groups) { groups.mapIndexed { index, group -> group.id to index }.toMap() }
+    // The short-window list inserts a keyed header, not a synthetic group.
+    // Keep the session's anchor in logical group coordinates across rotation.
+    val headerKey = "compare-short-window-header"
+    val resultListState = rememberLazyListState(
+        session.index + if (shortWindow && (session.index != 0 || session.offset != 0)) 1 else 0,
+        session.offset)
+    LaunchedEffect(kind, resultListState, session, groupIndices) {
         session.category = kind
-        snapshotFlow { resultListState.firstVisibleItemIndex to resultListState.firstVisibleItemScrollOffset }
-            .collect { (index, offset) -> session.index = index; session.offset = offset }
+        if (kind != SimilarityKind.DUPLICATE_FOLDERS) {
+            snapshotFlow {
+                val index = resultListState.firstVisibleItemIndex
+                val key = resultListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key
+                key to resultListState.firstVisibleItemScrollOffset
+            }.collect { (key, offset) ->
+                if (key == headerKey) {
+                    session.index = 0; session.offset = 0
+                } else (key as? String)?.let(groupIndices::get)?.let { index ->
+                    session.index = index; session.offset = offset
+                }
+            }
+        }
     }
     var comparing by interaction::comparing
-    val bursts = combinedResult.burst.groups
     val duplicateInput = combinedResult.snapshot.media
     val duplicateResult = combinedResult.exactScan
     val duplicateSets = remember(duplicateResult) { exactDuplicateSets(duplicateResult?.groups.orEmpty()) }
@@ -375,56 +398,59 @@ internal fun SimilaritySheet(
         }
         LaunchedEffect(pair) { selectedDuplicatePair = null }
     }
-    Column(Modifier.fillMaxSize().testTag("similarityResults").semantics { testTagsAsResourceId = true },
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val current = result
-            run {
-                Text("${combinedResult.snapshot.photos.size} photos · ${combinedResult.snapshot.videos.size} videos",
-                    style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    categories.forEach { category ->
-                        val evidence = when (category) {
-                            SimilarityKind.DUPLICATE_FOLDERS -> combinedResult.exact
-                            SimilarityKind.VISUAL -> combinedResult.visual
-                            SimilarityKind.SIMILAR -> combinedResult.similar
-                            else -> combinedResult.burst
-                        }
-                        val label = if (category == SimilarityKind.DUPLICATE_FOLDERS) "Exact duplicates" else category.label
-                        FilterChip(selected = kind == category, onClick = { chooseKind(category) },
-                            modifier = Modifier.testTag("similarityCategory:${category.name}"),
-                            label = { Text(comparisonCategoryLabel(label, evidence)) })
-                    }
-                }
-                val evidence = when (kind) {
+    val current = result
+    val evidence = when (kind) {
+        SimilarityKind.DUPLICATE_FOLDERS -> combinedResult.exact
+        SimilarityKind.VISUAL -> combinedResult.visual
+        SimilarityKind.SIMILAR -> combinedResult.similar
+        else -> combinedResult.burst
+    }
+    val resultsAvailable = evidence.completion !in listOf(ComparisonCompletion.FAILED,
+        ComparisonCompletion.NOT_APPLICABLE, ComparisonCompletion.NOT_RUN)
+    val duplicateAlbumListState = rememberLazyListState()
+    // These are the existing controls and text, rendered once. At ordinary
+    // heights they remain fixed; at short heights the same content is the
+    // first item of the active bounded lazy list.
+    val resultHeader: @Composable ColumnScope.() -> Unit = {
+        scrollingScopeControls?.invoke()
+        Text("${combinedResult.snapshot.photos.size} photos · ${combinedResult.snapshot.videos.size} videos",
+            style = MaterialTheme.typography.bodySmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            categories.forEach { category ->
+                val evidence = when (category) {
                     SimilarityKind.DUPLICATE_FOLDERS -> combinedResult.exact
                     SimilarityKind.VISUAL -> combinedResult.visual
                     SimilarityKind.SIMILAR -> combinedResult.similar
                     else -> combinedResult.burst
                 }
-                val detail = when (evidence.completion) {
-                    ComparisonCompletion.COMPLETE -> null
-                    ComparisonCompletion.PARTIAL -> "Analysis incomplete · some files or comparisons could not be verified."
-                    ComparisonCompletion.FAILED -> "This stage failed. Other verified results remain available."
-                    ComparisonCompletion.NOT_APPLICABLE -> "Not enough applicable files in this scope."
-                    ComparisonCompletion.NOT_RUN -> "Not scanned. Choose this tool from Scan tools."
-                }
-                detail?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.testTag("comparisonStageStatus")) }
-                if (kind in listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR) &&
-                    evidence.completion in listOf(ComparisonCompletion.COMPLETE, ComparisonCompletion.PARTIAL)) {
-                    FilterChip(selected = showQuality, onClick = { showQuality = !showQuality },
-                        label = { Text("Quality hints") })
-                }
-                // A failed exact stage must not hide the permission action
-                // that could make a subsequent explicit scan successful.
-                if (kind == SimilarityKind.DUPLICATE_FOLDERS && !originalAccess) {
-                    Text("Original access may be required to check all copies. No location is collected.", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = onOriginalAccess,
-                        modifier = Modifier.testTag("duplicateOriginalAccess")) { Text("Allow original access") }
-                }
-                if (evidence.completion in listOf(ComparisonCompletion.FAILED, ComparisonCompletion.NOT_APPLICABLE, ComparisonCompletion.NOT_RUN))
-                    return@Column
+                val label = if (category == SimilarityKind.DUPLICATE_FOLDERS) "Exact duplicates" else category.label
+                FilterChip(selected = kind == category, onClick = { chooseKind(category) },
+                    modifier = Modifier.testTag("similarityCategory:${category.name}"),
+                    label = { Text(comparisonCategoryLabel(label, evidence)) })
             }
+        }
+        val detail = when (evidence.completion) {
+            ComparisonCompletion.COMPLETE -> null
+            ComparisonCompletion.PARTIAL -> "Analysis incomplete · some files or comparisons could not be verified."
+            ComparisonCompletion.FAILED -> "This stage failed. Other verified results remain available."
+            ComparisonCompletion.NOT_APPLICABLE -> "Not enough applicable files in this scope."
+            ComparisonCompletion.NOT_RUN -> "Not scanned. Choose this tool from Scan tools."
+        }
+        detail?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("comparisonStageStatus")) }
+        if (kind in listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR) &&
+            evidence.completion in listOf(ComparisonCompletion.COMPLETE, ComparisonCompletion.PARTIAL)) {
+            FilterChip(selected = showQuality, onClick = { showQuality = !showQuality },
+                label = { Text("Quality hints") })
+        }
+        // A failed exact stage must not hide the permission action
+        // that could make a subsequent explicit scan successful.
+        if (kind == SimilarityKind.DUPLICATE_FOLDERS && !originalAccess) {
+            Text("Original access may be required to check all copies. No location is collected.", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onOriginalAccess,
+                modifier = Modifier.testTag("duplicateOriginalAccess")) { Text("Allow original access") }
+        }
+        if (resultsAvailable) {
             if (kind == SimilarityKind.BURST) {
                 Text("Recognized burst sequences in accessible, included sources · no image analysis.",
                     style = MaterialTheme.typography.bodySmall)
@@ -475,62 +501,92 @@ internal fun SimilaritySheet(
                             if (duplicateSets.isEmpty()) Text("No verified duplicates found.")
                         } else if (chooseDuplicateAlbum && duplicateAnchor == null) {
                             Text("Choose a folder to see all other folders with matching copies.")
-                            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                                items(duplicateSourceAlbums) { album ->
-                                    TextButton(onClick = { interaction.duplicateAnchor = album }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("${album.path} · ${album.volume}")
-                                    }
-                                }
-                            }
                         } else {
                             if (chooseDuplicateAlbum) TextButton(onClick = { interaction.duplicateAnchor = null }) { Text("Choose another folder") }
                             if (duplicatePairs.isEmpty()) Text("No cross-folder duplicates found.")
                         }
                 }
-                if (duplicateResult != null && duplicateByFile && duplicateSets.isNotEmpty()) {
-                    val coverGroup = remember(duplicateSets) {
-                        SimilarityGroup(SimilarityKind.DUPLICATE_FOLDERS, duplicateSets.map { it.cover })
+            } else if ((kind == SimilarityKind.BURST || current != null) && groups.isEmpty()) {
+                Text(if (kind == SimilarityKind.BURST) "No recognized burst sequences found." else "No verified matches found in this category.")
+            }
+        }
+    }
+    fun LazyListScope.addShortHeader() {
+        if (shortWindow) item(key = headerKey) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp),
+                content = resultHeader)
+        }
+    }
+    Column(Modifier.fillMaxSize().testTag("similarityResults").semantics { testTagsAsResourceId = true },
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!shortWindow) resultHeader()
+        val showAlbumList = resultsAvailable && kind == SimilarityKind.DUPLICATE_FOLDERS &&
+            duplicateResult != null && !duplicateByFile && chooseDuplicateAlbum && duplicateAnchor == null
+        val showFileList = resultsAvailable && kind == SimilarityKind.DUPLICATE_FOLDERS &&
+            duplicateResult != null && duplicateByFile && duplicateSets.isNotEmpty()
+        val showPairList = resultsAvailable && kind == SimilarityKind.DUPLICATE_FOLDERS &&
+            duplicateResult != null && !duplicateByFile && duplicatePairs.isNotEmpty()
+        val showGroupList = resultsAvailable && kind != SimilarityKind.DUPLICATE_FOLDERS &&
+            (kind == SimilarityKind.BURST || current != null) && groups.isNotEmpty()
+        when {
+            showAlbumList -> {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("duplicateFolderAlbums"),
+                    state = duplicateAlbumListState) {
+                    addShortHeader()
+                    items(duplicateSourceAlbums, key = { albumKey(it) }) { album ->
+                        TextButton(onClick = { interaction.duplicateAnchor = album }, modifier = Modifier.fillMaxWidth()) {
+                            Text("${album.path} · ${album.volume}")
+                        }
                     }
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("duplicateFileList"),
-                        state = duplicateFileListState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(duplicateSets, key = { it.cover.uri.toString() }) { set ->
-                            DuplicateFileResult(set, onPreview = { photo ->
-                                if (photo in availableDuplicates && isCurrent(photo)) preview = coverGroup to photo
-                            }, canManage = actions?.applyExactDuplicates != null, onManage = { selectedDuplicateSet = set }, actions = actions)
-                            // Exact sets have the same photo inspection and sorting entry
-                            // as the former exact-photo tab. Videos remain in file/folder
-                            // decisions; never feed them to a photo-only A/B renderer.
-                            val exactGroup = combinedResult.exact.groups.singleOrNull {
-                                it.kind == SimilarityKind.EXACT && it.photos.size == set.copies.size &&
-                                    it.photos.toSet() == set.copies.toSet()
-                            }
-                            if (exactGroup != null && exactGroup.photos.all { it.kind == MediaKind.PHOTO }) {
-                                val eligibleCount = maxEligibleGroupMembers(exactGroup.photos, sortEligibleByMode.values)
-                                if (onGroup != null) Text(
-                                    groupSortEligibilityLabel(eligibleCount),
-                                    modifier = Modifier.testTag("groupSortEligibility:${exactGroup.id}"),
-                                    style = MaterialTheme.typography.bodySmall)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = {
-                                        if (verifiedGroup(exactGroup) && exactGroup.photos.all(isCurrent)) comparing = exactGroup
-                                    }, modifier = Modifier.weight(1f).testTag("similarityCompare:${exactGroup.id}")) {
-                                        Text("Compare A/B")
-                                    }
-                                    if (onGroup != null) FilledTonalButton(
-                                        enabled = eligibleCount >= 2,
-                                        onClick = {
-                                            if (verifiedGroup(exactGroup) && exactGroup.photos.all(isCurrent)) onGroup(exactGroup)
-                                        }, modifier = Modifier.weight(1f).testTag("similaritySort:${exactGroup.id}")) {
-                                        Text("Sort group")
-                                    }
+                }
+            }
+            showFileList -> {
+                val coverGroup = remember(duplicateSets) {
+                    SimilarityGroup(SimilarityKind.DUPLICATE_FOLDERS, duplicateSets.map { it.cover })
+                }
+                LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("duplicateFileList"),
+                    state = duplicateFileListState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    addShortHeader()
+                    items(duplicateSets, key = { it.cover.uri.toString() }) { set ->
+                        DuplicateFileResult(set, onPreview = { photo ->
+                            if (photo in availableDuplicates && isCurrent(photo)) preview = coverGroup to photo
+                        }, canManage = actions?.applyExactDuplicates != null, onManage = { selectedDuplicateSet = set }, actions = actions)
+                        // Exact sets have the same photo inspection and sorting entry
+                        // as the former exact-photo tab. Videos remain in file/folder
+                        // decisions; never feed them to a photo-only A/B renderer.
+                        val exactGroup = combinedResult.exact.groups.singleOrNull {
+                            it.kind == SimilarityKind.EXACT && it.photos.size == set.copies.size &&
+                                it.photos.toSet() == set.copies.toSet()
+                        }
+                        if (exactGroup != null && exactGroup.photos.all { it.kind == MediaKind.PHOTO }) {
+                            val eligibleCount = maxEligibleGroupMembers(exactGroup.photos, sortEligibleByMode.values)
+                            if (onGroup != null) Text(
+                                groupSortEligibilityLabel(eligibleCount),
+                                modifier = Modifier.testTag("groupSortEligibility:${exactGroup.id}"),
+                                style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    if (verifiedGroup(exactGroup) && exactGroup.photos.all(isCurrent)) comparing = exactGroup
+                                }, modifier = Modifier.weight(1f).testTag("similarityCompare:${exactGroup.id}")) {
+                                    Text("Compare A/B")
+                                }
+                                if (onGroup != null) FilledTonalButton(
+                                    enabled = eligibleCount >= 2,
+                                    onClick = {
+                                        if (verifiedGroup(exactGroup) && exactGroup.photos.all(isCurrent)) onGroup(exactGroup)
+                                    }, modifier = Modifier.weight(1f).testTag("similaritySort:${exactGroup.id}")) {
+                                    Text("Sort group")
                                 }
                             }
                         }
                     }
                 }
-                if (duplicateResult != null && !duplicateByFile && duplicatePairs.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().weight(1f)
+            }
+            showPairList -> {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f)
                     .testTag("duplicateFolderPairs"), state = duplicateListState,
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    addShortHeader()
                     items(duplicatePairs, key = { albumKey(it.first) + ":" + albumKey(it.second) }) { pair ->
                         val covers = pair.previewPhotos
                         val previewGroup = remember(pair) { SimilarityGroup(SimilarityKind.DUPLICATE_FOLDERS, covers) }
@@ -566,12 +622,12 @@ internal fun SimilaritySheet(
                         }
                     }
                 }
-            } else if (kind == SimilarityKind.BURST || current != null) {
-                val groups = if (kind == SimilarityKind.BURST) bursts else current?.groups.orEmpty().filter { it.kind == kind }
-                if (groups.isEmpty()) Text(if (kind == SimilarityKind.BURST) "No recognized burst sequences found." else "No verified matches found in this category.")
-                else LazyColumn(Modifier.fillMaxWidth().weight(1f)
+            }
+            showGroupList -> {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f)
                     .testTag("similarityResultsList"), state = resultListState,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    addShortHeader()
                     items(groups, key = { it.id }) { group ->
                         // Keep scanned members available for inspection, while
                         // the Sort action follows the exact live deck membership.
@@ -678,6 +734,11 @@ internal fun SimilaritySheet(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            shortWindow -> LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("similarityResultsList"),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                addShortHeader()
+            }
+        }
+        if (resultsAvailable) Spacer(Modifier.height(12.dp))
     }
 }

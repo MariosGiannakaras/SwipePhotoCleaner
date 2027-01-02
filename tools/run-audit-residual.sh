@@ -112,7 +112,7 @@ run_method() {
     # Retain exact bounded synthetic observation lines even on a failed method.
     adb logcat -d -v brief -s SPC_AUDIT_A11Y:I SPC_A05_PERF:I SPC_AUDIT_TIMEOUT:I SPC_BATCH_NOTIFICATION:I SPC_M07_GESTURE:I ActivityManager:I '*:S' |
         tr -d '\r' > "$out/$flag.log" || return 1
-    grep -E 'AUDIT_(DENSE_ANALYSIS_OBSERVED|DENSE_ANALYSIS_PASS|REVIEW_2X_PASS|COMPARE_2X_PASS|COMPARE_2X_STAGE|COMPARE_SCROLL|COMPARE_LANDSCAPE_WINDOW|COMPARE_LANDSCAPE_ACTION|COMPARE_LANDSCAPE_FOCUS|COMPARE_LANDSCAPE_OBSERVED|COMPARE_LANDSCAPE_PASS|PHOTO_CONTRAST|PHOTO_CONTRAST_COMPLETE|LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|ALIAS_OWNER_OBSERVED|ALIAS_OWNER_COMPLETE|LANDSCAPE_EDITOR_OBSERVED|LANDSCAPE_EDITOR_COMPLETE|LANDSCAPE_IME_NOTICE|LANDSCAPE_SCROLL|EDITOR_PATH|EDITOR_PATH_AFTER_TEXT|EDITOR_PATH_FAILURE|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 80 || true
+    grep -E 'AUDIT_(DENSE_ANALYSIS_OBSERVED|DENSE_ANALYSIS_PASS|REVIEW_2X_PASS|COMPARE_2X_PASS|COMPARE_2X_STAGE|COMPARE_SCROLL|COMPARE_LANDSCAPE_WINDOW|COMPARE_LANDSCAPE_ACTION|COMPARE_LANDSCAPE_FOCUS|COMPARE_LANDSCAPE_OBSERVED|COMPARE_LANDSCAPE_PASS|COMPARE_SHORT_HEADER_PASS|PHOTO_CONTRAST|PHOTO_CONTRAST_COMPLETE|LARGE_PHOTO_PASS|RESOURCE_CYCLES_PASS|ROOT_STATUS_CONTROL|ROOT_STATUS_OBSERVED|ROOT_STATUS_PASS|EDITOR_CONTRAST|COMPACT_EDITOR_GEOMETRY|COMPACT_EDITOR_PASS|ALIAS_OWNER_OBSERVED|ALIAS_OWNER_COMPLETE|LANDSCAPE_EDITOR_OBSERVED|LANDSCAPE_EDITOR_COMPLETE|LANDSCAPE_IME_NOTICE|LANDSCAPE_SCROLL|EDITOR_PATH|EDITOR_PATH_AFTER_TEXT|EDITOR_PATH_FAILURE|DENSE_DATE_PASS|PROVIDER_SCALE_PASS|PROVIDER_RESOURCE_PASS|PAIR_ACTIONS_PASS|REVIEW_ACTIONS_PASS|CHECKBOX_OBSERVED|CHECKBOX_VERIFIED|CHECKBOX_STAGE|STATUS_CONTROL|BATCH_STATUS_OBSERVED|FGS_PREWRITE_TIMEOUT_PASS|FGS_WAIT|FGS_FAILED_CLEANUP|BURST_BEFORE|BURST_FAILURE|BURST_SEPARATE_PASS|COMPARE_FAILURE|ISOLATED_GRANTS)|FGS .*timed out:.*MediaBatchService|real-release clock' "$out/$flag.log" | tail -n 80 || true
     # Retain exactly one bounded synthetic failure image from each failed
     # method. No screenshot is a substitute for the instrumentation oracle.
     if [[ -n "$screen" ]] && adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$screen.png"; then
@@ -161,14 +161,15 @@ if [[ "$lane" == audit-accessibility ]]; then
     font_changed=1
     adb shell settings put system font_scale 2.0
     [[ "$(adb shell settings get system font_scale | tr -d '\r')" == 2.0 ]]
-    required=(audit-compare-landscape-initial audit-compare-landscape-results audit-compare-landscape-modal audit-compare-landscape-return)
+    required=(audit-compare-landscape-initial audit-compare-landscape-results audit-compare-landscape-modal audit-compare-landscape-header audit-compare-landscape-exact-file audit-compare-landscape-exact-folder audit-compare-landscape-return)
     optional=(audit-compare-landscape-focus audit-compare-large-scroll)
     for visual in "${required[@]}" "${optional[@]}"; do
         adb shell rm -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"
     done
-    # New orientation/inset/modal probe only. DT portrait acceptance retained.
+    # G-UX-08 changes the shared result owner. Check short and ordinary height.
     run_method "$app.data.SimilarityDeviceTest" bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia spc_audit_compare_landscape || failed=1
     [[ "$(grep -c 'AUDIT_COMPARE_LANDSCAPE_PASS rotation=true modal=true retained=true originals_unchanged=true queue_unchanged=true' "$out/spc_audit_compare_landscape.log" || true)" == 1 ]] || failed=1
+    [[ "$(grep -c 'AUDIT_COMPARE_SHORT_HEADER_PASS scope=true categories=true exact_file=true exact_folder=true burst=true retained=true' "$out/spc_audit_compare_landscape.log" || true)" == 1 ]] || failed=1
     for visual in "${required[@]}" "${optional[@]}"; do
         if adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"; then
             timeout 15s adb pull "/data/local/tmp/SwipePhotoCleanerM07/$visual.png" "$out/$visual.png" >/dev/null &&
@@ -178,8 +179,21 @@ if [[ "$lane" == audit-accessibility ]]; then
             failed=1
         fi
     done
+    # The existing DT portrait journey is directly affected by refactoring
+    # the shared list/header owner; keep its checkbox and data assertions.
+    adb shell rm -f /data/local/tmp/SwipePhotoCleanerM07/audit-compare-large-actions.png
+    run_method "$app.data.SimilarityDeviceTest" bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia spc_audit_compare_2x || failed=1
+    [[ "$(grep -c 'AUDIT_COMPARE_2X_PASS font=2.0 selected=3 exact_checkbox=true confirm_cancel=true retained=true originals_unchanged=true queue_unchanged=true' "$out/spc_audit_compare_2x.log" || true)" == 1 ]] || failed=1
+    visual=audit-compare-large-actions
+    if adb shell test -f "/data/local/tmp/SwipePhotoCleanerM07/$visual.png"; then
+        timeout 15s adb pull "/data/local/tmp/SwipePhotoCleanerM07/$visual.png" "$out/$visual.png" >/dev/null &&
+            python3 -c 'import sys; sys.path.insert(0,"tools"); from pathlib import Path; from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES; p=Path(sys.argv[1]); assert 100 < p.stat().st_size <= MAX_COMPACT_SOURCE_BYTES; emit_compact(sys.argv[2],p.read_bytes(),focused=True)' "$out/$visual.png" "${visual^^}" || failed=1
+    else
+        echo "AUDIT_VISUAL_NOT_CAPTURED $visual"
+        failed=1
+    fi
     test "$failed" = 0
-    echo "AUDIT_RESIDUAL_COMPARE_LANDSCAPE_COMPLETE methods=1"
+    echo "AUDIT_RESIDUAL_COMPARE_LANDSCAPE_COMPLETE methods=2"
 elif [[ "$lane" == audit-performance ]]; then
     run_method "$app.data.MediaPerformanceDeviceTest" boundedProviderScanThumbnailAndVerifiedMoveCosts spc_audit_dense_analysis
     [[ "$(grep -c 'AUDIT_DENSE_ANALYSIS_OBSERVED rows=96 ' "$out/spc_audit_dense_analysis.log" || true)" == 1 ]]

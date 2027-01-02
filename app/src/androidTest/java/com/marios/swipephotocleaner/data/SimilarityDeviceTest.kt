@@ -4145,9 +4145,9 @@ class SimilarityDeviceTest {
      * anchor; don't infer scrolling from a successful injected gesture. */
     private fun revealLargeCompareAction(
         scenario: ActivityScenario<MainActivity>, device: UiDevice, tag: String,
-        capture: (String) -> Unit
+        capture: (String) -> Unit,
+        listTag: String = "similarityResultsList", forward: Boolean = true
     ) {
-        val listTag = "similarityResultsList"
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val deadline = SystemClock.uptimeMillis() + 40_000L
         var greatestOffset = -1
@@ -4180,7 +4180,8 @@ class SimilarityDeviceTest {
             fun visit(node: AccessibilityNodeInfo): Boolean? {
                 if (node.viewIdResourceName == listTag && node.refresh() &&
                     node.viewIdResourceName == listTag && node.isVisibleToUser) {
-                    val action = AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                        else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
                     return node.actionList.any { it.id == action } && node.performAction(action)
                 }
                 for (i in 0 until node.childCount) {
@@ -4203,13 +4204,14 @@ class SimilarityDeviceTest {
             if (viewport != null && viewport.height() > 8) {
                 // Use the actual owner's edge, not its clickable image strip.
                 val x = viewport.left + minOf(10, viewport.width()/2)
-                device.swipe(x, viewport.bottom - viewport.height()/8,
-                    x, viewport.top + viewport.height()/8, 24)
+                val start = if (forward) viewport.bottom - viewport.height()/8 else viewport.top + viewport.height()/8
+                val end = if (forward) viewport.top + viewport.height()/8 else viewport.bottom - viewport.height()/8
+                device.swipe(x, start, x, end, 24)
                 SystemClock.sleep(300)
                 if (observe("touch-$i")) return
             }
         }
-        throw AssertionError("Exact group action not visible after bounded forward scroll; " +
+        throw AssertionError("Exact action $tag not visible after bounded scroll forward=$forward owner=$listTag; " +
             "initial_offset=$initialOffset max_offset=$greatestOffset " +
             nativeWindowEvidence("similarityResultsList", "comparisonGroupActions", "similarityGroup"))
     }
@@ -4257,9 +4259,10 @@ class SimilarityDeviceTest {
                 assertEquals(generation, scan.attemptGeneration)
             }
         }
-        fun action(tag: String, label: String, enabled: Boolean = true, click: Boolean = false) {
+        fun action(tag: String, label: String, enabled: Boolean = true, click: Boolean = false,
+            minTargetDp: Int? = 48) {
             val point = awaitNativeAction(device, tag, label, enabled = enabled,
-                stableForMs = 300L, minTargetDp = 48)
+                stableForMs = 300L, minTargetDp = minTargetDp)
             val bounds = requireNotNull(freshNativeNodes(setOf(tag))[tag]) { "Missing exact action $tag" }.bounds
             val safe = safeBounds()
             assertTrue("Action outside safe area: $tag $bounds vs $safe", !bounds.isEmpty && safe.contains(bounds))
@@ -4315,6 +4318,35 @@ class SimilarityDeviceTest {
             requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 15_000))
             retainedResult()
             focusSample("modal-return")
+            // The scrollable header must remain reachable, not merely removed
+            // to give results more space. Check each exact control owner.
+            revealLargeCompareAction(scenario, device, "galleryCompareDates", capture, forward = false)
+            revealLargeCompareAction(scenario, device, "galleryCompareAlbums", capture, forward = false)
+            revealLargeCompareAction(scenario, device, "comparisonTools", capture, forward = false)
+            capture("audit-compare-landscape-header")
+            // The other active lazy branches share the same header.
+            revealLargeCompareAction(scenario, device, "similarityCategory:DUPLICATE_FOLDERS", capture, forward = false)
+            action("similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (2)", click = true, minTargetDp = null)
+            val exactCover = exactDuplicateSets(requireNotNull(retained?.exactScan).groups).first().cover
+            revealLargeCompareAction(scenario, device, "duplicateFileDetails:${exactCover.uri}", capture,
+                listTag = "duplicateFileList")
+            capture("audit-compare-landscape-exact-file")
+            revealLargeCompareAction(scenario, device, "duplicateByFolder", capture,
+                listTag = "duplicateFileList", forward = false)
+            action("duplicateByFolder", "By folder", click = true, minTargetDp = null)
+            revealLargeCompareAction(scenario, device, "manageDuplicateFolders", capture,
+                listTag = "duplicateFolderPairs")
+            action("manageDuplicateFolders", "Choose folders to keep")
+            capture("audit-compare-landscape-exact-folder")
+            revealLargeCompareAction(scenario, device, "duplicateByFile", capture,
+                listTag = "duplicateFolderPairs", forward = false)
+            action("duplicateByFile", "By file", click = true, minTargetDp = null)
+            revealLargeCompareAction(scenario, device, "similarityCategory:BURST", capture,
+                listTag = "duplicateFileList", forward = false)
+            action("similarityCategory:BURST", "Burst shots (1)", click = true, minTargetDp = null)
+            revealLargeCompareAction(scenario, device, groupTag, capture)
+            retainedResult()
+            android.util.Log.i("SPC_AUDIT_A11Y", "AUDIT_COMPARE_SHORT_HEADER_PASS scope=true categories=true exact_file=true exact_folder=true burst=true retained=true")
             scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
             awaitOrientation(android.content.res.Configuration.ORIENTATION_PORTRAIT, false)
             requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 15_000))

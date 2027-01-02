@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2027-01-02 — approved G-UX-08 Compare short-window reflow
+
+Owner approved the DV adaptive scroll concept. Existing Back header remains available. In a short completed-results window, the same scope filters, categories, counts, status/help and result lists share one bounded lazy list; no duplicate header or nested unlimited vertical list. Ordinary-height controls stay fixed. Preserve all existing group/permission/scan and decision contracts, text and logical result anchor. [Concept 06](audit-mockups/06-G-UX-08-compare-short-window.svg) is schematic; actual native geometry/visual acceptance required.
+
 ## 2027-01-01 — approved G-UX-07 moving photo label contrast
 
 Owner approved the DM localized backing concept. Retain the existing moving white destination label and current glyph anchor, width, typography and corner; opaque dark rounded backing occupies existing margin space, shares the existing label reveal and complete card transform/fade. No whole-photo darkening, resting label, viewport reduction, new control or gesture/decision change. [Concept 05](audit-mockups/05-G-UX-07-photo-label-contrast.svg) is schematic; actual native raster contrast and release frames must be reviewed.
