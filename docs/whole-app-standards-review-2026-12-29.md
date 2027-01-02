@@ -13,6 +13,8 @@ Do not change criterion IDs, invent PASS, treat optional architecture/optimizati
 
 ## Immutable baseline and evidence ledger
 
+- **ED — current integrated and visual reconciliation:** exact [run53280013619](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53280013619) at0c841a4 all11 required jobs SUCCESS; actual strict218 JVM+74 native, API30/34, recovery/repair and48 matched viewport cases PASS; all329 actual current images directly viewed. Actual resolved graphs142/137/117 identical to BF. Current low transient launch contrast residual retained; no broader accessibility or final artifact PASS inferred. See ED in STATUS/AUDIT.
+
 - **EC — current integrated partial readback:** [run53280013619](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53280013619) exact0c841a4, 9/11 required jobs successful, two viewport lanes running. Native74, JVM218, API30/34, recovery and Date/Burst/reindex PASS; 55/233 available actual frames directly reviewed. Remaining178 plus matched viewport captures pending. See EC in STATUS/AUDIT; no criterion promotion.
 
 - **EB — code28 source acceptance and live distribution:** exact [source-only run53278823469](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53278823469) SUCCESS; host pin/signing/upgrade, compile/lint, merged code28, strict218 JVM and76 compiled signatures. [Integrated53280013619](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53280013619) and [history scan53280330928](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53280330928) active on same source. Live channel/verification scope and README disclosure recorded in STATUS/AUDIT EB; no new criterion promotion.
