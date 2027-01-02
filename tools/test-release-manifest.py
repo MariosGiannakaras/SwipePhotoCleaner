@@ -117,6 +117,18 @@ class ManifestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "android.permission.INTERNET"):
             self.check(allowed.replace("<application ", '<uses-permission android:name="android.permission.INTERNET"/>\n<application '), "27", "0.1.26")
 
+    def test_current_candidate_retains_all_files_contract(self):
+        manifest = XML.replace('versionCode="5"', 'versionCode="28"').replace(
+            'versionName="0.1.4"', 'versionName="0.1.27"').replace(
+            'android:allowBackup="false"', 'android:allowBackup="false" '
+            'android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules"')
+        owner = f'<uses-permission android:name="{guard.OWNER_METADATA}"/>'
+        access = f'<uses-permission android:name="{guard.ALL_FILES}"/>'
+        candidate = manifest.replace("<application ", owner + "\n " + access + "\n <application ")
+        self.assertIn(guard.ALL_FILES, self.check(candidate, "28", "0.1.27"))
+        with self.assertRaisesRegex(ValueError, "all-files"):
+            self.check(candidate.replace(access, ""), "28", "0.1.27")
+
     def test_candidate_backup_flags_and_all_domain_exclusions(self):
         manifest = XML.replace('versionCode="5"', 'versionCode="6"').replace(
             'versionName="0.1.4"', 'versionName="0.1.5"').replace(
@@ -255,12 +267,12 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(len(codes), 1)
         self.assertEqual(len(names), 1)
         expected = (codes[0], names[0])
-        for workflow in ("screenshots.yml", "build-apk.yml"):
+        for workflow, count in (("screenshots.yml", 2), ("build-apk.yml", 2), ("audit-compatibility.yml", 1)):
             with self.subTest(workflow=workflow):
                 lines = (ROOT / ".github/workflows" / workflow).read_text().splitlines()
                 checks = [line for line in lines if
                           "python3 tools/verify-release-manifest.py " in line]
-                self.assertEqual(len(checks), 2)
+                self.assertEqual(len(checks), count)
                 for check in checks:
                     pin = re.search(r"--code (\d+) --version ([^\s]+)", check)
                     self.assertIsNotNone(pin, check)
@@ -288,6 +300,9 @@ class ManifestTest(unittest.TestCase):
         self.assertIn(f"gh release create v{version} SwipePhotoCleaner-{version}.apk", workflow)
         self.assertIn(f'adb install "$dir/SwipePhotoCleaner-{prior}.apk"', upgrade)
         self.assertIn(f'adb install -r "$dir/SwipePhotoCleaner-{version}.apk"', upgrade)
+        self.assertEqual(re.findall(r"^launch (\d+)$", upgrade, re.M),
+                         [prior_code, str(code), str(code)])
+        self.assertIn(f"signed version {prior_code} -> {code}", upgrade)
         pin = rf"([a-f0-9]{{64}})  SwipePhotoCleaner-{re.escape(prior)}\.apk"
         hashes = [re.findall(pin, source) for source in (workflow, signer)]
         self.assertEqual(len(hashes[0]), 1)
@@ -324,6 +339,8 @@ class ManifestTest(unittest.TestCase):
         self.assertIn(f"spc-viewport-baseline/SwipePhotoCleaner-{prior}.apk", lane)
         self.assertIn(f"record_version(args.baseline, {prior_code},", driver)
         self.assertIn(f"record_version(args.candidate, {code},", driver)
+        self.assertIn(f"if version == {code}:", driver)
+        self.assertIn(f"for version in ('{prior_code}', '{code}'):", driver)
         self.assertIn(f'baseline.get("version") == {prior_code} and candidate.get("version") == {code}', comparator)
 
     def test_native_splash_targets_reuse_launcher_geometry_and_settle(self):

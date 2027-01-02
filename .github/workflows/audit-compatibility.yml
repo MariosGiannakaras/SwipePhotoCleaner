@@ -43,7 +43,7 @@ jobs:
           bash tools/prepare-protobuf.sh
           bash tools/prepare-d24-runtime.sh
           gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug --no-daemon --max-workers=2 --stacktrace
-          python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 27 --version 0.1.26 --debug
+          python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 28 --version 0.1.27 --debug
       - name: Enable hardware-accelerated emulator
         shell: bash
         run: |

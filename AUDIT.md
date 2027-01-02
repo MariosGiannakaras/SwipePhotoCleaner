@@ -10,6 +10,14 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: 893c098f9d0771592348ddc733e92386c19660f9
 
+## 2027-01-02 — A2 checkpoint EA / next candidate and immutable baseline input alignment
+
+G-UX-08 verified at DZ. Prepare candidate v0.1.27/code28 from actual published v0.1.26/code27 (no v0.1.27 tag at preflight). Latest release API APK size124573140, SHA256 7aeaa30cf494e0906e60f6082187f2b4fcc75221da1a804dda9f370e39995702; use exact published bytes as baseline by policy, never rebuild/re-sign it. Same Room schema20 and same production behavior/permissions as the audited UI source. Current README release link remains v0.1.26 until actual publication. No signing, release workflow, tag or distributed APK.
+
+- Coordinated app version; release download/checksum/manifest/signing/notes/asset and actual upgrade stage+verify+three launch pins; debug/merged compatibility workflows; matched viewport driver/comparator and both host fixtures; exact immutable baseline code27 and candidate code28 both declare optional all-files access as already established by historical code27 policy. Preserve historic manifest policy tests for code26/27; add explicit code28 positive/missing-declaration regression and separate fail-closed signer mock negative cases for either package. Add executable launch-order/version assertions and audit-compatibility manifest pins to existing host pin-agreement check. No change to signer pin, production authority, schema or visual thresholds.
+- Connector exact-source edits only; local Git remote inaccessible (DNS failure), Gradle/adb/SDK unavailable. Static expected identity/pin reconciliation performed; actual host tests/compile and current matched baseline viewport runs pending. Do not equate historical 26→27 signed upgrade with current 27→28. Run existing source-only lane for current host/compile/JVM evidence and retain the new matched viewport/native evidence before final independent sign-off. Release gate directives remain PENDING and ci-release must not advance.
+- Matrix **87 PASS/19 PARTIAL/0 FAIL/5 NA/11 EX** retained as criterion evidence, not a new candidate validation result. Phase3/4,1/5; A2–A5 pending. Remaining accessibility/service and release-artifact evidence unchanged. No user action.
+
 ## 2027-01-02 — A2 checkpoint DZ / G-UX-08 verified; scoped nontext contrast reconciliation
 
 Exact [run53275903429](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/53275903429) at 6442a42, job164987142588, terminal SUCCESS; both actual native method reports OK (1 test), AUDIT_RESIDUAL_COMPARE_LANDSCAPE_COMPLETE methods=2. All eight required frames plus optional focus/scroll (10 total) directly decoded and inspected. Compatibility/repair-acceptance intentionally skipped. G-UX-08 scoped correction VERIFIED; G-UX-01–07 unchanged.

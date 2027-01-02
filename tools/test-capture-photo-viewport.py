@@ -52,7 +52,7 @@ class DriverTest(unittest.TestCase):
 
     def test_both_versions_prepare_same_actual_profile_after_standard_pair_setup(self):
         for profile, (density, font) in d.PROFILES.items():
-            for version in (26, 27):
+            for version in (27, 28):
                 events = []
                 def configure(*args):
                     events.append(('configure', args))
@@ -79,7 +79,7 @@ class DriverTest(unittest.TestCase):
         with patch.object(d, 'configure'), patch.object(d, 'prepare_pair'), \
              patch.object(d, 'environment', side_effect=RuntimeError('mismatch')):
             with self.assertRaisesRegex(RuntimeError, 'mismatch'):
-                d.prepare_capture_profile('standard', 26)
+                d.prepare_capture_profile('standard', 27)
 
     def test_home_uses_readiness_hierarchy_then_refreshes_after_scroll(self):
         def node(tag):
